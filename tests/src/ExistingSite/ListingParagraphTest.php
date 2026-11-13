@@ -7,8 +7,8 @@ namespace Iqual\IcmsTestSuite\Tests\ExistingSite;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\node\Entity\NodeType;
 use Drupal\paragraphs\Entity\ParagraphsType;
-use Drupal\search_api\Utility\Utility;
 use Iqual\IcmsTestSuite\ExistingSite\IcmsGraphQlExistingSiteBase;
+use Iqual\IcmsTestSuite\Traits\IcmsSearchIndexTrait;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -26,6 +26,8 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('icms')]
 #[Group('icms_listing')]
 class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
+
+  use IcmsSearchIndexTrait;
 
   /**
    * The paragraph type exists with the fields the frontend fragment queries.
@@ -90,6 +92,7 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
    * Both pages are indexed here (never a site-wide reindex) and found by a
    * unique title token.
    */
+  #[Group('icms_search')]
   public function testListingFindsPagesOfTheChosenTypeAndExcludesTheCurrentPage(): void {
     $index = $this->getSearchIndexes()['content_search'] ?? NULL;
     if (!$index || !$index->isValidDatasource('entity:node')) {
@@ -105,14 +108,7 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
     $listed = $this->createIcmsNode(['title' => "Listing $token listed"]);
     $current = $this->createIcmsNode(['title' => "Listing $token current"]);
     $language = $listed->language()->getId();
-    $item_ids = [];
-    foreach ([$listed, $current] as $node) {
-      $item_ids[$node->id()] = Utility::createCombinedId('entity:node', $node->id() . ':' . $language);
-    }
-    $indexed = $index->indexSpecificItems($index->loadItemsMultiple($item_ids));
-    if (array_diff($item_ids, $indexed)) {
-      $this->markTestSkipped("Pages are not indexed into content_search on this site (indexed: " . implode(', ', $indexed) . ').');
-    }
+    $this->indexNodes($index, [$listed, $current]);
 
     $query = <<<'GQL'
 query listing($keys: String, $language: String, $filter: SearchApiQueryFilterInput) {
