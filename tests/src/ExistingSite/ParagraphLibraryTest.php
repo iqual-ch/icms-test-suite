@@ -137,6 +137,49 @@ class ParagraphLibraryTest extends IcmsGraphQlExistingSiteBase {
   }
 
   /**
+   * A library item resolves by UUID and by ID as the library page queries it.
+   *
+   * The frontend's `/blokkli/library-item/{id}` page (the iframe preview of a
+   * library item in the editor) loads the item with
+   * `entityByUuid`/`entityById` and renders its paragraph; the blökkli props
+   * tell the editor what the item is. The query is the frontend's, reduced to
+   * the fields that do not depend on the project's paragraph fragments.
+   */
+  public function testLibraryItemResolvesByUuidAndId(): void {
+    $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
+    if (empty($extensions['paragraphs_blokkli_library'])) {
+      $this->markTestSkipped("The GraphQL server does not enable the 'paragraphs_blokkli_library' schema extension.");
+    }
+    $types = $this->getPromotableParagraphTypes();
+    if (!$types) {
+      $this->markTestSkipped('No paragraph type can be promoted to the library.');
+    }
+    $block = $this->createIcmsParagraph(reset($types));
+    $item = \Drupal::entityTypeManager()->getStorage('paragraphs_library_item')->create([
+      'label' => $this->getRandomGenerator()->sentences(2),
+      'paragraphs' => $block,
+    ]);
+    $item->save();
+    $this->markEntityForCleanup($item);
+
+    $result = $this->getQueryResult(
+      $this->getQueryFromFile('query.paragraphs_library_item.graphql'),
+      ['uuid' => $item->uuid(), 'id' => $item->id()],
+    );
+    $this->assertSame([], $result->errors, 'GraphQL errors: ' . json_encode($result->errors));
+
+    foreach (['byUuid', 'byId'] as $key) {
+      $data = $result->data[$key] ?? NULL;
+      $this->assertNotNull($data, "The library item resolves ($key).");
+      $this->assertSame($item->label(), $data['libraryItemLabel'], "The library item keeps its label ($key).");
+      $this->assertSame($item->uuid(), $data['blokkliProps']['entityUuid'], "The blökkli props name the library item ($key).");
+      $this->assertSame('paragraphs_library_item', $data['blokkliProps']['entityType'], $key);
+      $this->assertSame($block->uuid(), $data['paragraphs']['uuid'] ?? NULL, "The library item exposes its paragraph ($key).");
+      $this->assertSame($block->bundle(), $data['paragraphs']['bundle'] ?? NULL, $key);
+    }
+  }
+
+  /**
    * Returns the paragraph types that can be promoted to the library.
    *
    * @return string[]

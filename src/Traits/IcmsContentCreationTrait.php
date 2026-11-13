@@ -6,6 +6,7 @@ namespace Iqual\IcmsTestSuite\Traits;
 
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Site\Settings;
+use Drupal\Core\Url;
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeInterface;
 use Drupal\paragraphs\Entity\Paragraph;
@@ -59,6 +60,65 @@ trait IcmsContentCreationTrait {
     $node->save();
     $this->markEntityForCleanup($node);
     return $node;
+  }
+
+  /**
+   * Creates a page with a translation in every site language.
+   *
+   * The source translation is in the default language. Languages are only
+   * added where the content type is translatable, so a monolingual project
+   * (or one that disabled translation for pages) gets a single translation;
+   * callers iterate over getIcmsNodeLangcodes() instead of the site languages.
+   * Every translation gets a unique title, so its alias is unique as well.
+   *
+   * @param array $values
+   *   Field values of the source translation; see createIcmsNode().
+   */
+  protected function createIcmsNodeWithTranslations(array $values = []): NodeInterface {
+    $default = $this->getDefaultLangcode();
+    $values += ['langcode' => $default, 'title' => $this->getUniqueIcmsTitle($values['langcode'] ?? $default)];
+    $node = $this->createIcmsNode($values);
+    $type = $node->bundle();
+    if (!\Drupal::moduleHandler()->moduleExists('content_translation') || !\Drupal::service('content_translation.manager')->isEnabled('node', $type)) {
+      return $node;
+    }
+    foreach (array_diff($this->getSiteLangcodes(), [$node->language()->getId()]) as $langcode) {
+      // Saved through the translation object: pathauto generates the alias of
+      // the translation a save is called on, like the translation form does.
+      $node->addTranslation($langcode, [
+        'title' => $this->getUniqueIcmsTitle($langcode),
+      ] + $this->getIcmsContentDefaults('node', $type))->save();
+    }
+    return $node;
+  }
+
+  /**
+   * Returns the langcodes a node has a translation in.
+   *
+   * @return string[]
+   *   The langcodes, source translation first.
+   */
+  protected function getIcmsNodeLangcodes(NodeInterface $node): array {
+    return array_keys($node->getTranslationLanguages());
+  }
+
+  /**
+   * Returns the path of a node translation as the frontend requests it.
+   *
+   * Language prefix and alias included, e.g. `/de/ueber-uns`.
+   */
+  protected function getIcmsNodePath(NodeInterface $node, string $langcode): string {
+    $language = \Drupal::languageManager()->getLanguage($langcode);
+    return Url::fromRoute('entity.node.canonical', ['node' => $node->id()], ['language' => $language])
+      ->toString(TRUE)
+      ->getGeneratedUrl();
+  }
+
+  /**
+   * Returns a title that is unique per call, safe to use in an alias.
+   */
+  protected function getUniqueIcmsTitle(string $langcode): string {
+    return 'ICMS contract ' . $langcode . ' ' . strtolower($this->randomMachineName(8));
   }
 
   /**

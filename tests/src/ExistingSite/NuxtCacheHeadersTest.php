@@ -14,7 +14,10 @@ use PHPUnit\Framework\Attributes\Group;
  * headers of its SSR responses from the X-Nuxt-Expires and cache tag
  * headers Drupal emits on GraphQL responses, and Varnish purges cached
  * objects via the tags in Purge-Cache-Tags (ICMS-86/ICMS-87, regression
- * ICMS-689). This test pins the Drupal side of that contract.
+ * ICMS-689). This test pins the Drupal side of that contract: the headers,
+ * the entity tags a response carries — what a later save of the entity
+ * invalidates — and the purge setup that turns the invalidation into a
+ * Nuxt cache purge.
  */
 #[Group('icms')]
 class NuxtCacheHeadersTest extends IcmsExistingSiteBase {
@@ -55,6 +58,66 @@ class NuxtCacheHeadersTest extends IcmsExistingSiteBase {
     $this->assertSession()->statusCodeEquals(200);
     $headers = $this->getSession()->getResponseHeaders();
     $this->assertArrayHasKey('Purge-Cache-Tags', $headers);
+  }
+
+  /**
+   * A GraphQL response carries the cache tag of every node it contains.
+   *
+   * Saving a node invalidates `node:N`; the purge queue turns that into a
+   * Varnish ban (`Purge-Cache-Tags`) and a purge of the frontend's data cache
+   * (`X-Nuxt-Cache-Tags`, the encoded form). A response without the node's tag
+   * stays cached after an edit — the stale-page class of ICMS-689.
+   */
+  public function testResponseCarriesTheCacheTagOfTheNodesItContains(): void {
+    $node = $this->createIcmsNode();
+    $tag = 'node:' . $node->id();
+
+    $response = $this->graphqlRequest(
+      'query ($uuid: String!) { entityByUuid(entityType: NODE, uuid: $uuid) { ... on Node { nid } } }',
+      ['uuid' => $node->uuid()],
+    );
+    $this->assertSame(200, $response->getStatusCode());
+    $this->assertSame($node->id(), (string) (json_decode((string) $response->getBody(), TRUE)['data']['entityByUuid']['nid'] ?? NULL), 'The page is part of the response.');
+
+    $purgeTags = explode(' ', $response->getHeaderLine('Purge-Cache-Tags'));
+    $this->assertContains($tag, $purgeTags, "Purge-Cache-Tags names '$tag' for the Varnish purge.");
+
+    if (!\Drupal::hasService('nuxt_multi_cache.cache_tag_helper')) {
+      $this->markTestSkipped('The nuxt_multi_cache module is not installed on this site.');
+    }
+    $encoded = \Drupal::service('nuxt_multi_cache.cache_tag_helper')->encodeTag($tag);
+    $this->assertContains($encoded, explode(' ', $response->getHeaderLine('X-Nuxt-Cache-Tags')), "X-Nuxt-Cache-Tags names '$tag' (encoded '$encoded') for the frontend's data cache.");
+  }
+
+  /**
+   * The Nuxt purger is enabled and configured.
+   *
+   * Purging the frontend's caches is a call from Drupal to the Nuxt app's
+   * multi-cache API (`endpoint`, shared `token`); a purger that is missing or
+   * has no endpoint silently stops the invalidation. The `ban_tags` keep the
+   * tags the headers must not expose (the filtering the header test relies
+   * on). Where a project purges differently it skips this test.
+   */
+  public function testNuxtPurgerIsEnabledAndConfigured(): void {
+    $this->requirePurge();
+    $purgers = \Drupal::service('purge.purgers')->getPluginsEnabled();
+    $this->assertContains('nuxt_multi_cache', $purgers, 'The nuxt_multi_cache purger is enabled.');
+
+    $config = \Drupal::config('nuxt_multi_cache.settings');
+    $this->assertNotEmpty($config->get('endpoint'), 'The purger has an endpoint to call.');
+    $banned = (array) $config->get('ban_tags');
+    foreach (['graphql_response', 'http_response'] as $tag) {
+      $this->assertContains($tag, $banned, "The tag '$tag' is kept out of the frontend's cache tags.");
+    }
+  }
+
+  /**
+   * Skips the test unless the purge module is installed.
+   */
+  protected function requirePurge(): void {
+    if (!\Drupal::moduleHandler()->moduleExists('purge') || !\Drupal::moduleHandler()->moduleExists('nuxt_multi_cache')) {
+      $this->markTestSkipped('The purge and nuxt_multi_cache modules are not both installed on this site.');
+    }
   }
 
 }
