@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Iqual\IcmsTestSuite\Traits;
 
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\Plugin\Validation\Constraint\ValidReferenceConstraint;
 use Drupal\Core\Site\Settings;
 use Drupal\Core\Url;
 use Drupal\node\Entity\Node;
@@ -220,11 +221,22 @@ trait IcmsContentCreationTrait {
   protected function skipUnlessValid(ContentEntityInterface $entity, bool $ignore_product_fields = FALSE): void {
     $product = [];
     $project = [];
+    $configured = $this->getIcmsContentDefaults($entity->getEntityTypeId(), $entity->bundle());
     foreach ($entity->validate() as $violation) {
       $path = $violation->getPropertyPath();
       // Moderation transitions are access-checked against the current user,
       // which is anonymous in the test process; saving is unaffected.
       if (str_starts_with($path, 'moderation_state')) {
+        continue;
+      }
+      // So are the references a project configured in its settings: selection
+      // handlers offer only what the current user may pick (Domain Access: an
+      // editor's assigned domains, none to anonymous). The entity exists; a
+      // reference to a missing one still counts.
+      $constraint = $violation->getConstraint();
+      if ($constraint instanceof ValidReferenceConstraint
+        && $violation->getMessageTemplate() === $constraint->message
+        && array_key_exists(explode('.', $path, 2)[0], $configured)) {
         continue;
       }
       $message = ($path ? "$path: " : '') . strip_tags((string) $violation->getMessage());
