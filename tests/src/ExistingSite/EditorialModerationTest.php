@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Iqual\IcmsTestSuite\Tests\ExistingSite;
 
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\node\NodeInterface;
+use Drupal\user\Entity\Role;
+use Drupal\user\RoleInterface;
 use Drupal\workflows\WorkflowInterface;
 use Iqual\IcmsTestSuite\ExistingSite\IcmsGraphQlExistingSiteBase;
 use PHPUnit\Framework\Attributes\Group;
@@ -19,6 +22,9 @@ use PHPUnit\Framework\Attributes\Group;
  * publishing is lost content. The workflow, its published and draft states are
  * discovered from the site (`content_moderation` information for `icms_page`),
  * not assumed by name.
+ *
+ * Who may use which transition is the project's decision (permission lists
+ * are project configuration) and is not asserted here.
  */
 #[Group('icms')]
 #[Group('icms_editorial')]
@@ -40,11 +46,18 @@ GQL;
    */
   protected function setUp(): void {
     parent::setUp();
-    // The permission of a visitor: what the frontend's token request holds.
-    $this->setUpCurrentUser(permissions: ['access content']);
     if (!$this->isIcmsBundleModerated('node', 'icms_page')) {
-      $this->markTestSkipped('Pages are not under content moderation on this site.');
+      $this->markTestSkipped('Pages (icms_page) are not under content moderation on this site: there is no draft workflow to check. Add icms_page to a workflow if that is not intended.');
     }
+    // The frontend's token request is anonymous, so the in-process queries
+    // run as the anonymous user too: a test user would also hold whatever a
+    // project grants its authenticated role (e.g. viewing unpublished content
+    // on a site where every account is staff).
+    $anonymous = Role::load(RoleInterface::ANONYMOUS_ID);
+    if (!$anonymous?->hasPermission('access content')) {
+      $this->markTestSkipped("Anonymous visitors lack the 'access content' permission on this site: no page is public, so drafts cannot be told apart from published pages.");
+    }
+    $this->setCurrentUser(new AnonymousUserSession());
   }
 
   /**
@@ -101,35 +114,6 @@ GQL, ['draft' => $draft->uuid(), 'published' => $published->uuid()]);
 
     $this->assertFalse($node->isDefaultRevision(), "A change saved in the '{$states['draft']}' state is a forward revision.");
     $this->assertSame($published_title, $this->queryNode($node)['title'] ?? NULL, 'Visitors still get the published revision while a draft exists.');
-  }
-
-  /**
-   * An editor role can move pages through the workflow.
-   *
-   * Editor roles are discovered by the permission to create blökkli edit
-   * states. Which transitions a project hands to its editors is its decision
-   * (a reviewer may publish, an author may not), so one transition of the
-   * workflow suffices.
-   */
-  public function testEditorRoleMayUseTransition(): void {
-    $roles = $this->getEditorRoles();
-    if (!$roles) {
-      $this->markTestSkipped('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
-    }
-    $workflow = $this->getWorkflow();
-    $permissions = array_map(
-      static fn ($transition) => "use {$workflow->id()} transition {$transition->id()}",
-      $workflow->getTypePlugin()->getTransitions(),
-    );
-    foreach ($roles as $role) {
-      foreach ($permissions as $permission) {
-        if ($role->hasPermission($permission)) {
-          $this->addToAssertionCount(1);
-          return;
-        }
-      }
-    }
-    $this->fail('No editor role (' . implode(', ', array_keys($roles)) . ") may use a transition of the '{$workflow->id()}' workflow.");
   }
 
   /**

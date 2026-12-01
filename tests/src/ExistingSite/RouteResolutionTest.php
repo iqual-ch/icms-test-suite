@@ -66,6 +66,7 @@ GQL;
    * A page resolves to its entity in every language it is translated into.
    */
   public function testPageResolvesInEveryLanguage(): void {
+    $this->requireLanguagePathPrefixes();
     $node = $this->createIcmsNodeWithTranslations();
 
     foreach ($this->getIcmsNodeLangcodes($node) as $langcode) {
@@ -94,6 +95,7 @@ GQL;
     }
     $node = $this->createIcmsNodeWithTranslations();
     $generator = \Drupal::service('pathauto.generator');
+    $checked = 0;
     foreach ($this->getIcmsNodeLangcodes($node) as $langcode) {
       $translation = $node->getTranslation($langcode);
       // A project may exempt a type or language from pathauto; there is no
@@ -103,6 +105,10 @@ GQL;
       }
       $path = $this->getIcmsNodePath($node, $langcode);
       $this->assertStringNotContainsString('/node/' . $node->id(), $path, "The '$langcode' translation is served under an alias.");
+      $checked++;
+    }
+    if (!$checked) {
+      $this->markTestSkipped('No pathauto pattern applies to pages (icms_page) in any language of this site, so pages get no generated alias.');
     }
   }
 
@@ -115,6 +121,7 @@ GQL;
    */
   public function testRedirectResolvesWithStatusCode(): void {
     $this->requireRedirectModule();
+    $this->requireLanguagePathPrefixes();
     $node = $this->createIcmsNodeWithTranslations();
     $source = 'icms-test-redirect-' . strtolower($this->randomMachineName(8));
 
@@ -134,7 +141,7 @@ GQL;
       $this->assertNotNull($route, "The redirect source '$requested' resolves.");
       $this->assertSame('RedirectUrl', $route['__typename'], "The redirect source '$requested' resolves to a redirect.");
       $this->assertSame(302, $route['redirect']['statusCode'] ?? NULL, "The redirect '$requested' keeps its configured status code.");
-      $this->assertSame($this->getIcmsNodePath($node, $langcode), $route['path'], "The redirect '$requested' points to the page in '$langcode'.");
+      $this->assertSame($this->getIcmsNodePath($node, $langcode), $this->getIcmsUrlPath($route['path']), "The redirect '$requested' points to the page in '$langcode'.");
     }
   }
 
@@ -143,7 +150,9 @@ GQL;
    */
   public function testRedirectForAllLanguagesResolvesInEveryLanguage(): void {
     $this->requireRedirectModule();
-    $node = $this->createIcmsNodeWithTranslations();
+    $this->requireLanguagePathPrefixes();
+    // Only the redirect is looked up per language, so one translation will do.
+    $node = $this->createIcmsNode();
     $source = 'icms-test-redirect-' . strtolower($this->randomMachineName(8));
 
     $redirect = Redirect::create();
@@ -165,11 +174,20 @@ GQL;
   }
 
   /**
-   * Skips the test unless the redirect module and its schema part are there.
+   * Skips the test unless the redirect module is installed.
    */
   protected function requireRedirectModule(): void {
     if (!\Drupal::moduleHandler()->moduleExists('redirect')) {
       $this->markTestSkipped('The redirect module is not installed on this site.');
+    }
+  }
+
+  /**
+   * Skips the test unless every language has its own GraphQL endpoint.
+   */
+  protected function requireLanguagePathPrefixes(): void {
+    if (!$this->hasLanguagePathPrefixes()) {
+      $this->markTestSkipped('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
     }
   }
 

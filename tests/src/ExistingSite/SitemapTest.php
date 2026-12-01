@@ -48,15 +48,22 @@ class SitemapTest extends IcmsExistingSiteBase {
 
     $entries = $this->generateEntries($sitemap, $node->id());
     if (!$entries) {
-      $this->markTestSkipped("Pages are not indexed in the '{$sitemap->id()}' sitemap variant.");
+      $this->markTestSkipped("The '{$sitemap->id()}' sitemap variant lists no entry for a new page: pages (icms_page) are not indexed in it, or the project keeps them out (anonymous access, hook_simple_sitemap_entity_process()).");
     }
 
+    // What simple_sitemap lists: the translations of the page, minus the
+    // excluded languages. The default language is listed even if excluded,
+    // and a sitemap without URL language negotiation lists nothing else.
     $settings = \Drupal::config('simple_sitemap.settings');
-    $excluded = array_keys(array_filter((array) $settings->get('excluded_languages')));
+    $default = $this->getDefaultLangcode();
+    $excluded = array_diff(array_keys(array_filter((array) $settings->get('excluded_languages'))), [$default]);
     $expected = array_values(array_diff($this->getIcmsNodeLangcodes($node), $excluded));
+    if (!$sitemap->isMultilingual()) {
+      $expected = array_values(array_intersect($expected, [$default]));
+    }
     $hreflang = !$settings->get('disable_language_hreflang');
     if (!$expected) {
-      $this->markTestSkipped('All languages of the page are excluded from the sitemap.');
+      $this->markTestSkipped('All languages of the page are excluded from the sitemap (simple_sitemap.settings:excluded_languages).');
     }
 
     $by_language = [];
@@ -93,9 +100,10 @@ class SitemapTest extends IcmsExistingSiteBase {
       $this->addToAssertionCount(1);
       return;
     }
+    $hint = "Empty simple_sitemap.settings:base_url (icms_core_logic derives it per request), or skip this test in \$settings['icms_test_suite'] if the fixed host is intended.";
     $frontend = $this->getFrontendUrl();
-    $this->assertNotNull($frontend, "The sitemap stores the base URL '$stored' and there is no backend host to compare it to.");
-    $this->assertSame($frontend, rtrim($stored, '/'), 'A stored base URL must be the frontend URL.');
+    $this->assertNotNull($frontend, "The sitemap stores the base URL '$stored', which is used on every environment. $hint");
+    $this->assertSame($frontend, rtrim($stored, '/'), "The stored sitemap base URL is not the frontend URL of this environment. $hint");
   }
 
   /**
@@ -121,7 +129,7 @@ class SitemapTest extends IcmsExistingSiteBase {
       $stack->pop();
       \Drupal::configFactory()->reset('simple_sitemap.settings');
     }
-    $this->assertSame($frontend, rtrim((string) $base_url, '/'), 'On the backend host the sitemap base URL is the frontend URL.');
+    $this->assertSame($frontend, rtrim((string) $base_url, '/'), "On the backend host the sitemap base URL is the frontend URL. A base_url the project sets in settings.php (\$config['simple_sitemap.settings']) or through a config override of its own wins over the one icms_core_logic derives; skip this test in \$settings['icms_test_suite'] if that is intended.");
   }
 
   /**

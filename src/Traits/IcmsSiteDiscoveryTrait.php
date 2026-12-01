@@ -52,6 +52,20 @@ trait IcmsSiteDiscoveryTrait {
   }
 
   /**
+   * Whether the site tells its languages apart by URL path prefix.
+   *
+   * The frontend requests every language through `/{prefix}/graphql`, and so
+   * do the suite's per-language requests. A project that negotiates languages
+   * by domain has no such endpoints; tests that need them skip there.
+   */
+  protected function hasLanguagePathPrefixes(): bool {
+    if (count($this->getSiteLangcodes()) < 2) {
+      return TRUE;
+    }
+    return (\Drupal::config('language.negotiation')->get('url.source') ?? 'path_prefix') === 'path_prefix';
+  }
+
+  /**
    * Returns the entity bundles blökkli is enabled for.
    *
    * @return array<string, string[]>

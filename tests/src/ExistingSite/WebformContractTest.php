@@ -15,8 +15,15 @@ use PHPUnit\Framework\Attributes\Group;
  * metadata (key, type, title, required) drives the Vue form. A webform that
  * stops being exposed through graphql_webform (access, schema extension, a
  * renamed element property) leaves the contact page with an empty form. Only
- * the webform ICMS ships is asserted; projects delete or replace it and skip
- * this test then.
+ * the webform ICMS ships is asserted, and the test skips itself where a
+ * project deleted or closed it.
+ *
+ * Projects rework the contact form, so the elements are not compared to a
+ * fixed list and not every element has to be found: one a project nests
+ * deeper than the query reaches, restricts or removes in a form alter is
+ * tolerated. What must hold is that the form resolves for a visitor, that its
+ * input elements are exposed at all, and that each exposed one carries intact
+ * metadata.
  */
 #[Group('icms')]
 #[Group('icms_webform')]
@@ -41,12 +48,12 @@ class WebformContractTest extends IcmsGraphQlExistingSiteBase {
   }
 
   /**
-   * The contact webform resolves with the metadata of all its elements.
+   * The contact webform resolves with the metadata of its input elements.
    */
   public function testContactWebformResolvesItsElements(): void {
     $webform = Webform::load('contact');
     if (!$webform->isOpen()) {
-      $this->markTestSkipped("The 'contact' webform is not open on this site.");
+      $this->markTestSkipped("The 'contact' webform is closed on this site, so the frontend does not render it.");
     }
 
     $result = $this->getQueryResult(<<<GQL
@@ -68,15 +75,23 @@ GQL, ['id' => 'contact']);
     $this->assertNotEmpty($data['label'], 'The webform has a label.');
     $this->assertNotEmpty($data['elements'], 'The webform exposes its elements.');
 
-    // Every input element of the webform reaches the frontend with its
-    // metadata, wherever a project nests it (fieldset, flexbox, wizard page):
-    // the children of a container are exposed under that container, not at
-    // the top level. Layout and action elements are exposed differently.
+    // The input elements reach the frontend with their metadata, wherever a
+    // project nests them (fieldset, flexbox, wizard page): the children of a
+    // container are exposed under that container, not at the top level.
+    $inputs = $webform->getElementsInitializedFlattenedAndHasValue();
+    if (!$inputs) {
+      return;
+    }
     $exposed = [];
     $this->collectExposedElements($data['elements'], $exposed);
-    foreach ($webform->getElementsInitializedFlattenedAndHasValue() as $key => $element) {
-      $this->assertArrayHasKey($key, $exposed, "The element '$key' of the contact webform is exposed.");
-      $this->assertSame($element['#type'], $exposed[$key]['type'], "The element '$key' keeps its type.");
+    $found = array_intersect_key($inputs, $exposed);
+    $this->assertNotEmpty($found, 'At least one input element of the contact webform (' . implode(', ', array_keys($inputs)) . ') is exposed; exposed: ' . (implode(', ', array_keys($exposed)) ?: 'none') . '.');
+
+    foreach ($found as $key => $element) {
+      // graphql_webform exposes the id of the element plugin, which is the
+      // `#type` for the elements webform knows and its fallback plugin for a
+      // type only the project knows.
+      $this->assertSame($element['#webform_plugin_id'] ?? $element['#type'], $exposed[$key]['type'], "The element '$key' is exposed with its element type.");
       // Elements such as `hidden` have no title.
       if (!empty($element['#title'])) {
         $this->assertNotEmpty($exposed[$key]['title'], "The element '$key' has a title.");

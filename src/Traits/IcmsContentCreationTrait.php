@@ -105,13 +105,26 @@ trait IcmsContentCreationTrait {
   /**
    * Returns the path of a node translation as the frontend requests it.
    *
-   * Language prefix and alias included, e.g. `/de/ueber-uns`.
+   * Language prefix and alias included, e.g. `/de/ueber-uns`. Always a path:
+   * see getIcmsUrlPath().
    */
   protected function getIcmsNodePath(NodeInterface $node, string $langcode): string {
     $language = \Drupal::languageManager()->getLanguage($langcode);
-    return Url::fromRoute('entity.node.canonical', ['node' => $node->id()], ['language' => $language])
+    $url = Url::fromRoute('entity.node.canonical', ['node' => $node->id()], ['language' => $language])
       ->toString(TRUE)
       ->getGeneratedUrl();
+    return $this->getIcmsUrlPath($url);
+  }
+
+  /**
+   * Returns the path of a URL Drupal generated, without scheme and host.
+   *
+   * Drupal generates absolute URLs where a project binds content or languages
+   * to hosts (Domain Source, domain-based language negotiation). The frontend
+   * routes by path, and so do the suite's comparisons.
+   */
+  protected function getIcmsUrlPath(string $url): string {
+    return (string) (parse_url($url, PHP_URL_PATH) ?: '/');
   }
 
   /**

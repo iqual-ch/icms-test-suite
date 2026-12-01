@@ -129,8 +129,9 @@ class MediaLinkResolutionTest extends IcmsGraphQlExistingSiteBase {
     $style = $this->getImageStyleEnumValue();
 
     // The focal point is a project-optional module: asserted only when the
-    // site has it, query and assertions alike.
-    $has_focal_point = \Drupal::moduleHandler()->moduleExists('focal_point');
+    // site has it and exposes it, query and assertions alike.
+    $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
+    $has_focal_point = \Drupal::moduleHandler()->moduleExists('focal_point') && !empty($extensions['focal_point']);
     $focal = NULL;
     $crop_type = \Drupal::config('focal_point.settings')->get('crop_type') ?: 'focal_point';
     if ($has_focal_point && \Drupal::entityTypeManager()->getStorage('crop_type')->load($crop_type)) {
@@ -165,8 +166,9 @@ GQL, ['uuid' => $media->uuid(), 'style' => $style]);
     $this->assertSame($file->createFileUrl(), $data['sourceUrl']['path'] ?? NULL, 'The image resolves its file URL.');
     $this->assertSame(40, $data['fieldMediaImage']['width'] ?? NULL, 'The image resolves its width.');
     $this->assertSame(40, $data['fieldMediaImage']['height'] ?? NULL, 'The image resolves its height.');
+    // Only that there is a URL: a project may serve derivatives from an image
+    // service or a CDN, where the URL is not a local `/styles/` path.
     $this->assertNotEmpty($data['fieldMediaImage']['derivative']['urlPath'] ?? NULL, "The image resolves a derivative URL for the image style '$style'.");
-    $this->assertStringContainsString('/styles/', $data['fieldMediaImage']['derivative']['urlPath'], 'The derivative URL is an image style URL.');
     if ($has_focal_point) {
       $this->assertNotNull($data['fieldMediaImage']['focalPoint'] ?? NULL, 'The image resolves a focal point.');
     }
@@ -219,18 +221,20 @@ GQL, ['uuid' => $media->uuid()]);
     $this->assertSame([], $result->errors, 'GraphQL errors: ' . json_encode($result->errors));
     $this->assertSame($media->label(), $result->data['entityByUuid']['title'] ?? NULL, 'The icon resolves its name.');
     $this->assertSame($file->createFileUrl(), $result->data['entityByUuid']['url']['path'] ?? NULL, 'The icon resolves its file URL.');
+    $this->assertSame('ICMS test', $result->data['entityByUuid']['alt']['alt'] ?? NULL, 'The icon resolves its alternative text.');
   }
 
   /**
-   * A remote video resolves its URL and thumbnail through the frontend fragment.
+   * The frontend's remote video selection is valid against the schema.
    *
-   * Saving a remote video fetches its oEmbed thumbnail over the network, which
-   * a test must not depend on. The frontend's `mediaRemoteVideo` selection is
-   * therefore validated against the live schema (a schema change that drops a
-   * field breaks the query, even without a media), and a remote video the
-   * site already holds is resolved, if there is one.
+   * Saving a remote video fetches its oEmbed data over the network, and the
+   * remote videos a site already holds are the project's content; a test must
+   * depend on neither. So no remote video is resolved here: the frontend's
+   * `mediaRemoteVideo` selection is validated against the live schema with a
+   * UUID no media has. A schema change that drops one of its fields breaks
+   * the query even without a media.
    */
-  public function testRemoteVideoMediaResolvesLinkAndThumbnail(): void {
+  public function testRemoteVideoSelectionIsValidAgainstTheSchema(): void {
     $this->requireMediaType('remote_video');
     // The thumbnail override is a field ICMS adds to the media type; a project
     // may have removed it.
@@ -253,25 +257,9 @@ query remoteVideo(\$uuid: String!) {
 }
 GQL;
 
-    $unknown = $this->getQueryResult($query, ['uuid' => '00000000-0000-4000-8000-000000000000']);
-    $this->assertSame([], $unknown->errors, 'The remote video selection of the frontend is valid against the schema: ' . json_encode($unknown->errors));
-
-    $source_field = $this->getSourceFieldName('remote_video');
-    $ids = \Drupal::entityTypeManager()->getStorage('media')->getQuery()
-      ->accessCheck(FALSE)
-      ->condition('bundle', 'remote_video')
-      ->condition('status', 1)
-      ->exists($source_field)
-      ->range(0, 1)
-      ->execute();
-    if (!$ids) {
-      $this->markTestSkipped('The site holds no published remote video: only the schema validation of the frontend selection ran.');
-    }
-    $media = Media::load(reset($ids));
-    $result = $this->getQueryResult($query, ['uuid' => $media->uuid()]);
-    $this->assertSame([], $result->errors, 'GraphQL errors: ' . json_encode($result->errors));
-    $this->assertSame($media->get($source_field)->value, $result->data['entityByUuid']['link'] ?? NULL, 'The remote video resolves its URL.');
-    $this->assertNotNull($result->data['entityByUuid']['thumbnail']['entity']['uri']['first']['url'] ?? NULL, 'The remote video resolves its thumbnail.');
+    $result = $this->getQueryResult($query, ['uuid' => \Drupal::service('uuid')->generate()]);
+    $this->assertSame([], $result->errors, 'The remote video selection of the frontend is valid against the schema: ' . json_encode($result->errors));
+    $this->assertNull($result->data['entityByUuid'] ?? NULL, 'A UUID no media has resolves to nothing.');
   }
 
   /**
@@ -376,7 +364,7 @@ GQL, ['uuid' => $media->uuid()]);
     $result = $this->getQueryResult('{ __type(name: "ImageStyleId") { enumValues { name } } }');
     $values = array_column($result->data['__type']['enumValues'] ?? [], 'name');
     if (!$values) {
-      $this->markTestSkipped('The GraphQL schema has no image styles (ImageStyleId).');
+      $this->markTestSkipped('No image style could be read from the GraphQL schema (enum ImageStyleId): the site has none, or the GraphQL server disables introspection.');
     }
     return in_array('FOCAL_POINT', $values, TRUE) ? 'FOCAL_POINT' : reset($values);
   }

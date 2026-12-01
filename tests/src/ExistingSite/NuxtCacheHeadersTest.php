@@ -64,9 +64,10 @@ class NuxtCacheHeadersTest extends IcmsExistingSiteBase {
    * A GraphQL response carries the cache tag of every node it contains.
    *
    * Saving a node invalidates `node:N`; the purge queue turns that into a
-   * Varnish ban (`Purge-Cache-Tags`) and a purge of the frontend's data cache
-   * (`X-Nuxt-Cache-Tags`, the encoded form). A response without the node's tag
-   * stays cached after an edit — the stale-page class of ICMS-689.
+   * purge of the frontend's caches (`X-Nuxt-Cache-Tags`, the encoded form)
+   * and, where a project runs Varnish, a ban by the raw tag
+   * (`Purge-Cache-Tags`). A response without the node's tag stays cached after
+   * an edit — the stale-page class of ICMS-689.
    */
   public function testResponseCarriesTheCacheTagOfTheNodesItContains(): void {
     $node = $this->createIcmsNode();
@@ -80,13 +81,14 @@ class NuxtCacheHeadersTest extends IcmsExistingSiteBase {
     $this->assertSame($node->id(), (string) (json_decode((string) $response->getBody(), TRUE)['data']['entityByUuid']['nid'] ?? NULL), 'The page is part of the response.');
 
     $purgeTags = explode(' ', $response->getHeaderLine('Purge-Cache-Tags'));
-    $this->assertContains($tag, $purgeTags, "Purge-Cache-Tags names '$tag' for the Varnish purge.");
+    $this->assertContains($tag, $purgeTags, "Purge-Cache-Tags names the raw tag '$tag'.");
 
-    if (!\Drupal::hasService('nuxt_multi_cache.cache_tag_helper')) {
-      $this->markTestSkipped('The nuxt_multi_cache module is not installed on this site.');
+    // The encoding is nuxt_multi_cache's; without the module there is no
+    // frontend data cache to purge (and the header test above fails).
+    if (\Drupal::hasService('nuxt_multi_cache.cache_tag_helper')) {
+      $encoded = \Drupal::service('nuxt_multi_cache.cache_tag_helper')->encodeTag($tag);
+      $this->assertContains($encoded, explode(' ', $response->getHeaderLine('X-Nuxt-Cache-Tags')), "X-Nuxt-Cache-Tags names '$tag' (encoded '$encoded') for the frontend's data cache.");
     }
-    $encoded = \Drupal::service('nuxt_multi_cache.cache_tag_helper')->encodeTag($tag);
-    $this->assertContains($encoded, explode(' ', $response->getHeaderLine('X-Nuxt-Cache-Tags')), "X-Nuxt-Cache-Tags names '$tag' (encoded '$encoded') for the frontend's data cache.");
   }
 
   /**
@@ -101,10 +103,10 @@ class NuxtCacheHeadersTest extends IcmsExistingSiteBase {
   public function testNuxtPurgerIsEnabledAndConfigured(): void {
     $this->requirePurge();
     $purgers = \Drupal::service('purge.purgers')->getPluginsEnabled();
-    $this->assertContains('nuxt_multi_cache', $purgers, 'The nuxt_multi_cache purger is enabled.');
+    $this->assertContains('nuxt_multi_cache', $purgers, 'The nuxt_multi_cache purger is enabled (enabled purgers: ' . (implode(', ', $purgers) ?: 'none') . '). A project that purges the frontend differently skips this test in $settings[\'icms_test_suite\'].');
 
     $config = \Drupal::config('nuxt_multi_cache.settings');
-    $this->assertNotEmpty($config->get('endpoint'), 'The purger has an endpoint to call.');
+    $this->assertNotEmpty($config->get('endpoint'), 'The purger has an endpoint to call (nuxt_multi_cache.settings:endpoint).');
     $banned = (array) $config->get('ban_tags');
     foreach (['graphql_response', 'http_response'] as $tag) {
       $this->assertContains($tag, $banned, "The tag '$tag' is kept out of the frontend's cache tags.");
@@ -112,11 +114,11 @@ class NuxtCacheHeadersTest extends IcmsExistingSiteBase {
   }
 
   /**
-   * Skips the test unless the purge module is installed.
+   * Skips the test unless the purge and nuxt_multi_cache modules are installed.
    */
   protected function requirePurge(): void {
     if (!\Drupal::moduleHandler()->moduleExists('purge') || !\Drupal::moduleHandler()->moduleExists('nuxt_multi_cache')) {
-      $this->markTestSkipped('The purge and nuxt_multi_cache modules are not both installed on this site.');
+      $this->markTestSkipped('The purge and nuxt_multi_cache modules are not both installed on this site, so there is no Nuxt purger to check.');
     }
   }
 
