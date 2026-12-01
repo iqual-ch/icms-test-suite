@@ -348,7 +348,6 @@ GQL, ['uuid' => $media->uuid()]);
       "public://icms-test-$bundle.$extension",
       FileExists::Rename,
     );
-    $this->markEntityForCleanup($file);
 
     $media = Media::create([
       'bundle' => $bundle,
@@ -357,9 +356,19 @@ GQL, ['uuid' => $media->uuid()]);
       $source_field => ['target_id' => $file->id()] + ($bundle === 'image' || $bundle === 'icon' ? ['alt' => 'ICMS test'] : []),
     ]);
     $this->fillRequiredFields($media);
-    $this->skipUnlessValid($media);
+    try {
+      $this->skipUnlessValid($media);
+    }
+    catch (\Throwable $e) {
+      $file->delete();
+      throw $e;
+    }
     $media->save();
+    // The media before its file: deleting a file only decrements its usage
+    // by one, and image and icon media count their file twice (source field
+    // and thumbnail), so deleting the file first leaves a file_usage row.
     $this->markEntityForCleanup($media);
+    $this->markEntityForCleanup($file);
 
     return $media;
   }
@@ -388,7 +397,6 @@ GQL, ['uuid' => $media->uuid()]);
       'public://icms-test-media-link.txt',
       FileExists::Rename,
     );
-    $this->markEntityForCleanup($file);
 
     $media = Media::create([
       'bundle' => 'document',
@@ -397,7 +405,9 @@ GQL, ['uuid' => $media->uuid()]);
       'field_media_document' => ['target_id' => $file->id()],
     ]);
     $media->save();
+    // The media before its file, see createFileMedia().
     $this->markEntityForCleanup($media);
+    $this->markEntityForCleanup($file);
 
     return $media;
   }

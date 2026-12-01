@@ -39,7 +39,11 @@ class GraphQlSmokeTest extends IcmsGraphQlExistingSiteBase {
     $metadata = $this->defaultCacheMetaData();
     $metadata->addCacheableDependency($node);
     $metadata->addCacheableDependency($this->server);
-    $metadata->addCacheContexts(['static:language:' . $node->language()->getId()]);
+    // graphql_core_schema adds the language context only to translatable
+    // entities, and nothing is translatable on a monolingual site.
+    if ($node->isTranslatable()) {
+      $metadata->addCacheContexts(['static:language:' . $node->language()->getId()]);
+    }
 
     $result = $this->getQueryResult($this->getQueryFromFile('query.get_icms_page_by_uuid.graphql'), ['uuid' => $node->uuid()]);
     $this->assertSame([], $result->errors, 'GraphQL errors: ' . json_encode($result->errors));
