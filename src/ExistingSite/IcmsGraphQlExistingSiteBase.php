@@ -7,8 +7,11 @@ namespace Iqual\IcmsTestSuite\ExistingSite;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Render\RenderContext;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\graphql\GraphQL\Execution\ExecutionResult;
 use Drupal\Tests\graphql\Traits\QueryResultAssertionTrait;
+use Drupal\user\Entity\Role;
+use Drupal\user\RoleInterface;
 use GraphQL\Server\OperationParams;
 
 /**
@@ -28,6 +31,26 @@ abstract class IcmsGraphQlExistingSiteBase extends IcmsExistingSiteBase {
   protected function setUp(): void {
     parent::setUp();
     $this->server = $this->getGraphqlServer();
+  }
+
+  /**
+   * Runs the test as a visitor holding the given permissions.
+   *
+   * The anonymous user where it holds them all: that is who the frontend's
+   * token request is, and it reuses the warm GraphQL caches. Otherwise a user
+   * with a role created for the test — every new role is a new permission
+   * hash, which costs a cold GraphQL schema build (about two seconds) per test.
+   *
+   * @param string[] $permissions
+   *   The permissions the test needs.
+   */
+  protected function setUpVisitor(array $permissions): void {
+    $anonymous = Role::load(RoleInterface::ANONYMOUS_ID);
+    if ($anonymous && !array_filter($permissions, static fn (string $permission) => !$anonymous->hasPermission($permission))) {
+      $this->setCurrentUser(new AnonymousUserSession());
+      return;
+    }
+    $this->setUpCurrentUser(permissions: $permissions);
   }
 
   /**

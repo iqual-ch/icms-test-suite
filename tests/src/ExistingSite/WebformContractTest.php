@@ -44,7 +44,7 @@ class WebformContractTest extends IcmsGraphQlExistingSiteBase {
     if (!Webform::load('contact')) {
       $this->markTestSkipped("The 'contact' webform does not exist on this site.");
     }
-    $this->setUpCurrentUser(permissions: ['access content']);
+    $this->setUpVisitor(['access content']);
   }
 
   /**

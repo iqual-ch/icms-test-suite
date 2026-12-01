@@ -103,7 +103,7 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
       $this->markTestSkipped("The GraphQL server does not enable the 'search_api_query' schema extension.");
     }
     $this->assertArrayHasKey('nid', $index->getFields(), 'content_search indexes the node id (nid) the listing excludes the current page by.');
-    $this->setUpCurrentUser(permissions: ['access content']);
+    $this->setUpVisitor(['access content']);
 
     $token = 'listingtrip' . bin2hex(random_bytes(6));
     $listed = $this->createIcmsNode(['title' => "Listing $token listed"]);

@@ -37,9 +37,17 @@ class MediaLinkResolutionTest extends IcmsGraphQlExistingSiteBase {
    */
   protected function setUp(): void {
     parent::setUp();
-    // With standalone media URLs disabled, the media "canonical" route is the
-    // edit form, so validating an entity:media/N link checks update access -
-    // the same access an editor saving such a link has.
+    $this->setUpVisitor(['access content', 'view media']);
+  }
+
+  /**
+   * Runs the test as an editor who may link to media.
+   *
+   * With standalone media URLs disabled, the media "canonical" route is the
+   * edit form, so validating an entity:media/N link checks update access -
+   * the same access an editor saving such a link has.
+   */
+  protected function setUpMediaEditor(): void {
     $this->setUpCurrentUser(permissions: [
       'access content',
       'view media',
@@ -51,6 +59,7 @@ class MediaLinkResolutionTest extends IcmsGraphQlExistingSiteBase {
    * A button link stored as entity:media/N resolves to the file URL.
    */
   public function testButtonMediaLinkResolvesToFileUrl(): void {
+    $this->setUpMediaEditor();
     $media = $this->createDocumentMedia();
     $file = $media->get('field_media_document')->entity;
 
@@ -89,6 +98,7 @@ class MediaLinkResolutionTest extends IcmsGraphQlExistingSiteBase {
    * The media path (stored document links) serves the file on the frontend.
    */
   public function testMediaPathServesFileOnFrontend(): void {
+    $this->setUpMediaEditor();
     $media = $this->createDocumentMedia();
     $frontend = \Drupal::service('icms_core_logic.backend_domain')->getFrontendUrl(Request::create($this->baseUrl));
     $url = rtrim((string) $frontend, '/') . $media->toUrl()->toString();
