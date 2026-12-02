@@ -121,34 +121,52 @@ GQL, ['uuid' => $node->uuid()]);
    *
    * The fields are not translatable by design: a translation shows the same
    * place, only title and texts differ. Checked on what the frontend gets under
-   * each language prefix; skipped where a project removed a field or made it
-   * translatable.
+   * each language prefix. A field a project removed or made translatable is
+   * left out; the test skips only when neither field is shared any more.
    */
   #[Group('icms_routing')]
   public function testAddressAndCoordinatesAreSharedAcrossTranslations(): void {
     $this->requireLanguagePathPrefixes();
     $definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', 'icms_location');
-    foreach (['field_icms_address', 'field_icms_coordinates'] as $field) {
-      if (!isset($definitions[$field]) || $definitions[$field]->isTranslatable()) {
-        $this->markTestSkipped("$field is removed or translatable on this site; the shared-address contract does not apply.");
+    $selections = [
+      'field_icms_address' => 'fieldIcmsAddress { locality }',
+      'field_icms_coordinates' => 'coordinates: fieldIcmsCoordinates { lat }',
+    ];
+    $deviations = [];
+    foreach (array_keys($selections) as $field) {
+      if (!isset($definitions[$field])) {
+        $deviations[] = "$field is removed";
+        unset($selections[$field]);
       }
+      elseif ($definitions[$field]->isTranslatable()) {
+        $deviations[] = "$field is translatable";
+        unset($selections[$field]);
+      }
+    }
+    if (!$selections) {
+      $this->markTestSkipped("On this site's 'icms_location' " . implode(' and ', $deviations) . ', so translations share no place data. The location recipe ships both fields untranslatable; restore them or turn their translation off if that is not intended.');
     }
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['routing'])) {
       $this->markTestSkipped("The GraphQL server does not enable the 'routing' schema extension.");
     }
 
-    $node = $this->createIcmsNodeWithTranslations(['type' => 'icms_location'] + $this->getNodeValues());
+    $node = $this->createIcmsNodeWithTranslations(['type' => 'icms_location'] + array_intersect_key($this->getNodeValues(), $definitions));
     $langcodes = $this->getIcmsNodeLangcodes($node);
     if (count($langcodes) < 2) {
       $this->markTestSkipped('Locations are not translatable on this site.');
     }
+    $query = 'query route($path: String!) { route(path: $path) { ... on EntityUrl { entity { ... on NodeIcmsLocation { label langcode ' . implode(' ', $selections) . ' } } } } }';
     foreach ($langcodes as $langcode) {
-      $route = $this->graphqlQuery('query route($path: String!) { route(path: $path) { ... on EntityUrl { entity { ... on NodeIcmsLocation { label langcode fieldIcmsAddress { locality } coordinates: fieldIcmsCoordinates { lat } } } } } }', ['path' => $this->getIcmsNodePath($node, $langcode)], $langcode)['route'] ?? NULL;
+      $route = $this->graphqlQuery($query, ['path' => $this->getIcmsNodePath($node, $langcode)], $langcode)['route'] ?? NULL;
       $entity = $route['entity'] ?? [];
       $this->assertSame($node->getTranslation($langcode)->label(), $entity['label'] ?? NULL, "The '$langcode' translation is served with its own title.");
-      $this->assertSame('Zürich', $entity['fieldIcmsAddress']['locality'] ?? NULL, "The '$langcode' translation has the shared address.");
-      $this->assertEqualsWithDelta(47.3769, $entity['coordinates']['lat'] ?? NULL, 0.0001);
+      if (isset($selections['field_icms_address'])) {
+        $this->assertSame('Zürich', $entity['fieldIcmsAddress']['locality'] ?? NULL, "The '$langcode' translation has the shared address.");
+      }
+      if (isset($selections['field_icms_coordinates'])) {
+        $this->assertEqualsWithDelta(47.3769, $entity['coordinates']['lat'] ?? NULL, 0.0001, "The '$langcode' translation has the shared coordinates.");
+      }
     }
   }
 
