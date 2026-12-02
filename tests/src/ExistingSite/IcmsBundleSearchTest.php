@@ -171,7 +171,10 @@ GQL;
    *
    * Title, link, type, language and teaser text per result, and the topics
    * facet for a page that has a topic. The facet's label may be the term id
-   * (the frontend resolves it, see testFacetTermIdsResolveToLabels()).
+   * (the frontend resolves it, see testFacetTermIdsResolveToLabels()). The
+   * page is looked up among the results, and `count` is only compared with
+   * the results returned: a project's search processors (a domain filter)
+   * may count items they leave out of the results.
    */
   public function testResultShapeAndTopicFacet(): void {
     $index = $this->requireContentSearchIndex();
@@ -182,10 +185,10 @@ GQL;
 
     $result = $this->search($token, $page->language()->getId(), ['facets' => ['topics'], 'limit' => 10]);
 
-    $this->assertSame(1, $result['count'] ?? NULL, 'The query counts the page once.');
-    $this->assertCount(1, $result['results'] ?? [], 'The query returns the page.');
-    $entity = $result['results'][0];
-    $this->assertSame($page->uuid(), $entity['uuid']);
+    $results = array_column($result['results'] ?? [], NULL, 'uuid');
+    $this->assertArrayHasKey($page->uuid(), $results, 'The query returns the page.');
+    $this->assertGreaterThanOrEqual(count($results), $result['count'] ?? NULL, 'The query counts the results it returns.');
+    $entity = $results[$page->uuid()];
     $this->assertSame('NodeIcmsPage', $entity['__typename'], 'The result is typed so the frontend picks the SearchResult component.');
     $this->assertSame('icms_page', $entity['entityBundle']);
     $this->assertSame((string) $page->id(), (string) $entity['id']);
@@ -260,7 +263,8 @@ GQL;
    * The results are sorted explicitly: pages created together score equally,
    * and a database backend returns tied rows in no fixed order, so the same
    * page could come back for two offsets. Sorting on the title makes the
-   * order the one under test.
+   * order the one under test. `count` is not compared with an exact number:
+   * a project's search processors may count items they leave out.
    */
   public function testPaginationReturnsDisjointPages(): void {
     $index = $this->requireContentSearchIndex();
@@ -281,8 +285,8 @@ GQL;
     $second = $this->search($token, $langcode, ['limit' => 1, 'offset' => 1] + $sort);
     $third = $this->search($token, $langcode, ['limit' => 1, 'offset' => 2] + $sort);
 
-    $this->assertSame(2, $first['count'] ?? NULL, 'The count is the total, not the page size.');
-    $this->assertSame(2, $second['count'] ?? NULL);
+    $this->assertGreaterThanOrEqual(2, $first['count'] ?? NULL, 'The count is the total, not the page size.');
+    $this->assertSame($first['count'] ?? NULL, $second['count'] ?? NULL, 'Every page has the same total.');
     $this->assertCount(1, $first['results'] ?? []);
     $this->assertCount(1, $second['results'] ?? []);
     $this->assertSame([], $third['results'] ?? NULL, 'A page behind the last one is empty.');

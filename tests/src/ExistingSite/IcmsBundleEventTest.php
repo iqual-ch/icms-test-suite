@@ -357,7 +357,7 @@ query events($filter: SearchApiQueryFilterInput) {
 GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $event->id()]]]]]);
 
     $search = $data['searchApiQuery'];
-    $this->assertSame(2, $search['count'], 'The search counts both occurrences.');
+    $this->assertGreaterThanOrEqual(2, $search['count'], 'The search counts both occurrences.');
     $this->assertSame(['ParagraphIcmsEventOccurrence', 'ParagraphIcmsEventOccurrence'], array_column($search['results'], '__typename'));
     $this->assertSame(
       array_map(static fn (ParagraphInterface $p): string => (string) $p->id(), $occurrences),
