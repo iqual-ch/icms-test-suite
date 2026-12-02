@@ -146,7 +146,7 @@ class IcmsBundleEventTest extends IcmsBundleContractTestBase {
     $field = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', 'icms_event')['field_icms_topics'] ?? NULL;
     $vocabularies = array_keys($field?->getSetting('handler_settings')['target_bundles'] ?? []);
     if (!$vocabularies) {
-      $this->markTestSkipped('This site has no topics vocabulary on events.');
+      $this->skipDeviation('This site has no topics vocabulary on events.');
     }
     $term = Term::create([
       'vid' => reset($vocabularies),
@@ -163,7 +163,7 @@ class IcmsBundleEventTest extends IcmsBundleContractTestBase {
   protected function getEventsListingIndex(): IndexInterface {
     $index = \Drupal::entityTypeManager()->getStorage('search_api_index')->load('events_listing');
     if ($index === NULL || !$index->status()) {
-      $this->markTestSkipped('This site has no enabled events_listing index, which the events listing and calendar query. Enable it (the event bundle ships it) if that is not intended.');
+      $this->skipDeviation('This site has no enabled events_listing index, which the events listing and calendar query. Enable it (the event bundle ships it) if that is not intended.');
     }
     return $index;
   }
@@ -308,7 +308,7 @@ GQL, ['uuid' => $event->uuid()]);
     $index = $this->getEventsListingIndex();
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['search_api_query'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'search_api_query' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'search_api_query' schema extension.");
     }
     $topic = $this->createEventTopic();
     [$event, $occurrences] = $this->createEvent(2, $topic);
@@ -386,10 +386,10 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
     $routes = \Drupal::service('router.route_provider')->getRoutesByNames($names);
     $missing = array_diff($names, array_keys($routes));
     if ($missing) {
-      $this->markTestSkipped('The project removed or renamed the registrations routes (' . implode(', ', $missing) . '). If it guards its own registrations screen, cover that in a project test.');
+      $this->skipDeviation('The project removed or renamed the registrations routes (' . implode(', ', $missing) . '). If it guards its own registrations screen, cover that in a project test.');
     }
     if (Role::load(RoleInterface::ANONYMOUS_ID)?->hasPermission('view event registrations')) {
-      $this->markTestSkipped("Anonymous visitors hold 'view event registrations' on this site, so no visitor is denied the registrations. Revoke the permission from the anonymous role if that is not intended.");
+      $this->skipDeviation("Anonymous visitors hold 'view event registrations' on this site, so no visitor is denied the registrations. Revoke the permission from the anonymous role if that is not intended.");
     }
     [$event] = $this->createEvent(1);
     $page = $this->createIcmsNode();
@@ -453,7 +453,7 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
     }
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['routing'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'routing' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'routing' schema extension.");
     }
     $prefixes = $this->getEventAliasPrefixes();
     if (!$prefixes) {

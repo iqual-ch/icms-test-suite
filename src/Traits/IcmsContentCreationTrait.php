@@ -243,8 +243,8 @@ trait IcmsContentCreationTrait {
    * field) skips the test and names the setting that provides the value. So
    * does a required product field (`field_icms_*`) left empty: a project may
    * make an optional product field required, and the suite cannot tell that
-   * from a product requirement it misses (in the monorepo, where the product
-   * is as shipped, such a skip means the test has to provide the value). Any
+   * from a product requirement it misses (in strict mode, on the product as
+   * shipped, the skip fails: the test has to provide the value). Any
    * other violation on a product field is a gap in the suite and fails, so a
    * bundle contract never goes untested behind a green skip. Tests that don't
    * depend on product fields can ignore them.
@@ -299,7 +299,7 @@ trait IcmsContentCreationTrait {
       return;
     }
     $key = sprintf("\$settings['icms_test_suite']['content']['%s']['%s']", $entity->getEntityTypeId(), $entity->bundle());
-    $this->markTestSkipped(sprintf(
+    $this->skipDeviation(sprintf(
       "Cannot create a valid %s '%s' with the suite defaults (%s). Provide the project's values via %s.%s",
       $entity->getEntityTypeId(),
       $entity->bundle(),

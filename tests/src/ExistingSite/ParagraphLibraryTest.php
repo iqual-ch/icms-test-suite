@@ -66,7 +66,7 @@ class ParagraphLibraryTest extends IcmsGraphQlExistingSiteBase {
   public function testReusableBlockAndFragmentResolve(): void {
     $field = $this->getLibraryHostField();
     if (!$field) {
-      $this->markTestSkipped('No blökkli host paragraph field allows from_library and blokkli_fragment paragraphs.');
+      $this->skipDeviation('No blökkli host paragraph field allows from_library and blokkli_fragment paragraphs.');
     }
     $types = $this->getPromotableParagraphTypes();
     $this->assertNotEmpty($types);
@@ -148,11 +148,11 @@ class ParagraphLibraryTest extends IcmsGraphQlExistingSiteBase {
   public function testLibraryItemResolvesByUuidAndId(): void {
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['paragraphs_blokkli_library'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'paragraphs_blokkli_library' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'paragraphs_blokkli_library' schema extension.");
     }
     $types = $this->getPromotableParagraphTypes();
     if (!$types) {
-      $this->markTestSkipped('No paragraph type can be promoted to the library.');
+      $this->skipDeviation('No paragraph type can be promoted to the library.');
     }
     $block = $this->createIcmsParagraph(reset($types));
     $item = \Drupal::entityTypeManager()->getStorage('paragraphs_library_item')->create([

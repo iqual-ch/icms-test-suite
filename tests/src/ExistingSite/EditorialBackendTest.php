@@ -68,7 +68,7 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
     }
     $roles = $this->getEditorRoles();
     if (!$roles) {
-      $this->markTestSkipped('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
+      $this->skipDeviation('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
     }
     $role = reset($roles);
     assert($role instanceof RoleInterface);
@@ -77,7 +77,7 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
     $editor->addRole($role->id());
     $editor->save();
     if (!$this->hasBackendNavigation($editor)) {
-      $this->markTestSkipped("The editor role '{$role->id()}' has no backend navigation on this site.");
+      $this->skipDeviation("The editor role '{$role->id()}' has no backend navigation on this site.");
     }
 
     $admin = $this->createUser(['administer users', 'masquerade as authenticated', 'masquerade as ' . $role->id()]);
@@ -125,7 +125,7 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
       $this->markTestSkipped('The blökkli editor route (icms_core_logic) is not available on this site.');
     }
     if (!\Drupal::service('icms_core_logic.blokkli_editor')->access($node, $editor)->isAllowed()) {
-      $this->markTestSkipped("The editor role '{$role->id()}' may not edit {$node->bundle()} nodes with blökkli.");
+      $this->skipDeviation("The editor role '{$role->id()}' may not edit {$node->bundle()} nodes with blökkli.");
     }
 
     $url = Url::fromRoute('icms_core_logic.blokkli_edit', ['node' => $node->id()], ['query' => ['destination' => '/admin/content']]);
@@ -160,7 +160,7 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
   public function testBlokkliFormFramesHaveNoChrome(): void {
     [$editor, $role, $node] = $this->loginEditorWithNode();
     if (!$node->access('update', $editor)) {
-      $this->markTestSkipped("The editor role '{$role->id()}' may not edit {$node->bundle()} nodes.");
+      $this->skipDeviation("The editor role '{$role->id()}' may not edit {$node->bundle()} nodes.");
     }
 
     $urls = [$node->toUrl('edit-form')];
@@ -210,7 +210,7 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
       $this->markTestSkipped('The site shell (icms_core_logic) is not available on this site.');
     }
     if (!$node->access('update', $editor)) {
-      $this->markTestSkipped("The editor role '{$role->id()}' may not edit {$node->bundle()} nodes.");
+      $this->skipDeviation("The editor role '{$role->id()}' may not edit {$node->bundle()} nodes.");
     }
 
     $this->drupalGet('/node/' . $node->id() . '/edit');
@@ -232,7 +232,7 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
   protected function loginEditorWithNode(): array {
     $roles = $this->getEditorRoles();
     if (!$roles) {
-      $this->markTestSkipped('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
+      $this->skipDeviation('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
     }
     $role = reset($roles);
     assert($role instanceof RoleInterface);

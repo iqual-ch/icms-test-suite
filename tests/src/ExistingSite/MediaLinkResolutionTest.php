@@ -309,7 +309,7 @@ GQL, ['uuid' => $media->uuid()]);
   protected function requireMediaType(string $bundle): MediaType {
     $type = MediaType::load($bundle);
     if (!$type) {
-      $this->markTestSkipped("The media type '$bundle' does not exist on this site.");
+      $this->skipDeviation("The media type '$bundle' does not exist on this site.");
     }
     return $type;
   }
@@ -339,7 +339,7 @@ GQL, ['uuid' => $media->uuid()]);
     $source_field = $this->getSourceFieldName($bundle);
     $allowed = preg_split('/\s+/', trim((string) FieldConfig::loadByName('media', $bundle, $source_field)?->getSetting('file_extensions')), -1, PREG_SPLIT_NO_EMPTY);
     if ($extension !== NULL && $allowed && !in_array($extension, $allowed, TRUE)) {
-      $this->markTestSkipped("The '$bundle' media type does not accept '.$extension' files here (allowed: " . implode(', ', $allowed) . ').');
+      $this->skipDeviation("The '$bundle' media type does not accept '.$extension' files here (allowed: " . implode(', ', $allowed) . ').');
     }
     $extension ??= $allowed[0] ?? 'txt';
 
@@ -383,7 +383,7 @@ GQL, ['uuid' => $media->uuid()]);
     $result = $this->getQueryResult('{ __type(name: "ImageStyleId") { enumValues { name } } }');
     $values = array_column($result->data['__type']['enumValues'] ?? [], 'name');
     if (!$values) {
-      $this->markTestSkipped('No image style could be read from the GraphQL schema (enum ImageStyleId): the site has none, or the GraphQL server disables introspection.');
+      $this->skipDeviation('No image style could be read from the GraphQL schema (enum ImageStyleId): the site has none, or the GraphQL server disables introspection.');
     }
     return in_array('FOCAL_POINT', $values, TRUE) ? 'FOCAL_POINT' : reset($values);
   }

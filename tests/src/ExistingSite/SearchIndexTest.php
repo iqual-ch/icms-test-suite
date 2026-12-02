@@ -79,7 +79,7 @@ class SearchIndexTest extends IcmsExistingSiteBase {
       return !empty($bundles['default']) ? !$selected : $selected;
     });
     if (!$indexes) {
-      $this->markTestSkipped('No enabled search_api index with a node datasource covering icms_page exists.');
+      $this->skipDeviation('No enabled search_api index with a node datasource covering icms_page exists.');
     }
     return $indexes;
   }

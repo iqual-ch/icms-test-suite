@@ -33,7 +33,7 @@ abstract class IcmsBundleExistingSiteBase extends IcmsExistingSiteBase {
    */
   protected function requireLanguagePathPrefixes(): void {
     if (!$this->hasLanguagePathPrefixes()) {
-      $this->markTestSkipped('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
+      $this->skipDeviation('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
     }
   }
 

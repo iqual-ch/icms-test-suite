@@ -144,17 +144,20 @@ GQL, ['uuid' => $node->uuid()]);
       }
     }
     if (!$selections) {
-      $this->markTestSkipped("On this site's 'icms_location' " . implode(' and ', $deviations) . ', so translations share no place data. The location recipe ships both fields untranslatable; restore them or turn their translation off if that is not intended.');
+      $this->skipDeviation("On this site's 'icms_location' " . implode(' and ', $deviations) . ', so translations share no place data. The location recipe ships both fields untranslatable; restore them or turn their translation off if that is not intended.');
     }
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['routing'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'routing' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'routing' schema extension.");
     }
 
     $node = $this->createIcmsNodeWithTranslations(['type' => 'icms_location'] + array_intersect_key($this->getNodeValues(), $definitions));
     $langcodes = $this->getIcmsNodeLangcodes($node);
     if (count($langcodes) < 2) {
-      $this->markTestSkipped('Locations are not translatable on this site.');
+      if (count($this->getSiteLangcodes()) < 2) {
+        $this->markTestSkipped('The site has a single language.');
+      }
+      $this->skipDeviation('Locations are not translatable on this site.');
     }
     $query = 'query route($path: String!) { route(path: $path) { ... on EntityUrl { entity { ... on NodeIcmsLocation { label langcode ' . implode(' ', $selections) . ' } } } } }';
     foreach ($langcodes as $langcode) {

@@ -74,7 +74,7 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
   public function testContentSearchIndexProvidesListingFields(): void {
     $index = $this->getSearchIndexes()['content_search'] ?? NULL;
     if (!$index) {
-      $this->markTestSkipped('No enabled content_search index exists.');
+      $this->skipDeviation('No enabled content_search index exists.');
     }
     $fields = $index->getFields();
     $this->assertArrayHasKey('type', $fields, 'content_search indexes the content type the listing filters on.');
@@ -96,11 +96,11 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
   public function testListingFindsPagesOfTheChosenTypeAndExcludesTheCurrentPage(): void {
     $index = $this->getSearchIndexes()['content_search'] ?? NULL;
     if (!$index || !$index->isValidDatasource('entity:node')) {
-      $this->markTestSkipped('No enabled content_search index with a node datasource exists.');
+      $this->skipDeviation('No enabled content_search index with a node datasource exists.');
     }
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['search_api_query'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'search_api_query' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'search_api_query' schema extension.");
     }
     $this->assertArrayHasKey('nid', $index->getFields(), 'content_search indexes the node id (nid) the listing excludes the current page by.');
     $this->setUpVisitor(['access content']);

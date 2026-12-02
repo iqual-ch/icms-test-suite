@@ -20,7 +20,7 @@ use Drupal\search_api\Utility\Utility;
  * skip all of them says so with the group `icms_search` (see IcmsSkipTrait).
  * Tests using the trait carry `#[Group('icms_search')]`.
  *
- * Needs a class with the PHPUnit test case API (markTestSkipped()).
+ * Needs IcmsSkipTrait (part of IcmsExistingSiteBase) for skipDeviation().
  */
 trait IcmsSearchIndexTrait {
 
@@ -63,7 +63,7 @@ trait IcmsSearchIndexTrait {
     $this->requireImmediateSearchBackend($index);
     $indexed = $index->indexSpecificItems($index->loadItemsMultiple($ids));
     if (array_diff($ids, $indexed)) {
-      $this->markTestSkipped("$what are not indexed into '{$index->id()}' on this site (indexed: " . implode(', ', $indexed) . ').');
+      $this->skipDeviation("$what are not indexed into '{$index->id()}' on this site (indexed: " . implode(', ', $indexed) . ').');
     }
     return $ids;
   }
@@ -76,7 +76,7 @@ trait IcmsSearchIndexTrait {
   protected function requireImmediateSearchBackend(IndexInterface $index): void {
     $backend = $index->hasValidServer() ? $index->getServerInstance()->getBackend()->getPluginId() : NULL;
     if ($backend !== 'search_api_db') {
-      $this->markTestSkipped("The index '{$index->id()}' is not served by the search_api_db backend (" . ($backend ?? 'no server') . '), which may show new items only after a delay.');
+      $this->skipDeviation("The index '{$index->id()}' is not served by the search_api_db backend (" . ($backend ?? 'no server') . '), which may show new items only after a delay.');
     }
   }
 

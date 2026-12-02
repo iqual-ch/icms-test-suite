@@ -32,11 +32,11 @@ class LinkFieldAutocompleteTest extends IcmsExistingSiteBase {
     $profile = \Drupal::entityTypeManager()->getStorage('linkit_profile')->load('content');
     $matcher = $profile?->getMatcherByEntityType('node');
     if (!$matcher || !$this->linkFieldsUseProfile('content')) {
-      $this->markTestSkipped('No link field uses the linkit profile "content" with a node matcher on this site.');
+      $this->skipDeviation('No link field uses the linkit profile "content" with a node matcher on this site.');
     }
     $roles = $this->getEditorRoles();
     if (!$roles) {
-      $this->markTestSkipped('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
+      $this->skipDeviation('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
     }
     $role = reset($roles);
     assert($role instanceof RoleInterface);

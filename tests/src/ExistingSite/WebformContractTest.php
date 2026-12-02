@@ -39,10 +39,10 @@ class WebformContractTest extends IcmsGraphQlExistingSiteBase {
     }
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['webform'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'webform' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'webform' schema extension.");
     }
     if (!Webform::load('contact')) {
-      $this->markTestSkipped("The 'contact' webform does not exist on this site.");
+      $this->skipDeviation("The 'contact' webform does not exist on this site.");
     }
     $this->setUpVisitor(['access content']);
   }
@@ -53,7 +53,7 @@ class WebformContractTest extends IcmsGraphQlExistingSiteBase {
   public function testContactWebformResolvesItsElements(): void {
     $webform = Webform::load('contact');
     if (!$webform->isOpen()) {
-      $this->markTestSkipped("The 'contact' webform is closed on this site, so the frontend does not render it.");
+      $this->skipDeviation("The 'contact' webform is closed on this site, so the frontend does not render it.");
     }
 
     $result = $this->getQueryResult(<<<GQL

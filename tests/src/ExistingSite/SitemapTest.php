@@ -48,7 +48,7 @@ class SitemapTest extends IcmsExistingSiteBase {
 
     $entries = $this->generateEntries($sitemap, $node->id());
     if (!$entries) {
-      $this->markTestSkipped("The '{$sitemap->id()}' sitemap variant lists no entry for a new page: pages (icms_page) are not indexed in it, or the project keeps them out (anonymous access, hook_simple_sitemap_entity_process()).");
+      $this->skipDeviation("The '{$sitemap->id()}' sitemap variant lists no entry for a new page: pages (icms_page) are not indexed in it, or the project keeps them out (anonymous access, hook_simple_sitemap_entity_process()).");
     }
 
     // What simple_sitemap lists: the translations of the page, minus the
@@ -63,7 +63,7 @@ class SitemapTest extends IcmsExistingSiteBase {
     }
     $hreflang = !$settings->get('disable_language_hreflang');
     if (!$expected) {
-      $this->markTestSkipped('All languages of the page are excluded from the sitemap (simple_sitemap.settings:excluded_languages).');
+      $this->skipDeviation('All languages of the page are excluded from the sitemap (simple_sitemap.settings:excluded_languages).');
     }
 
     $by_language = [];
@@ -132,7 +132,7 @@ class SitemapTest extends IcmsExistingSiteBase {
   protected function getDefaultSitemap(): SimpleSitemapInterface {
     $sitemap = \Drupal::service('simple_sitemap.generator')->getDefaultSitemap();
     if (!$sitemap || !$sitemap->isEnabled()) {
-      $this->markTestSkipped('The default sitemap variant is not enabled on this site.');
+      $this->skipDeviation('The default sitemap variant is not enabled on this site.');
     }
     return $sitemap;
   }

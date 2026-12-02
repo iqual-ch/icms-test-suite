@@ -259,11 +259,11 @@ GQL;
   protected function requireListingIndexes(): array {
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['search_api_query'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'search_api_query' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'search_api_query' schema extension.");
     }
     $indexes = $this->getBundleListingIndexes();
     if (!$indexes) {
-      $this->markTestSkipped("No enabled search index covers '" . $this->getNodeType() . "' with a 'type' field on this site, so the bundle's listing finds nothing. Add the node type and the 'type' field to the index the listing queries (content_search ships both) if that is not intended.");
+      $this->skipDeviation("No enabled search index covers '" . $this->getNodeType() . "' with a 'type' field on this site, so the bundle's listing finds nothing. Add the node type and the 'type' field to the index the listing queries (content_search ships both) if that is not intended.");
     }
     return $indexes;
   }
@@ -378,7 +378,7 @@ GQL;
     $this->requireContractItem('listing_exclusion');
     $indexes = array_filter($this->requireListingIndexes(), static fn (IndexInterface $index): bool => array_key_exists('nid', $index->getFields()));
     if (!$indexes) {
-      $this->markTestSkipped("No index covering '" . $this->getNodeType() . "' has the 'nid' field the frontend's FacetedListing filters on to leave out the page the listing sits on (ICMS-653); a listing on a node page then fails with an unknown field. Add the node ID as 'nid' to the index the listing queries.");
+      $this->skipDeviation("No index covering '" . $this->getNodeType() . "' has the 'nid' field the frontend's FacetedListing filters on to leave out the page the listing sits on (ICMS-653); a listing on a node page then fails with an unknown field. Add the node ID as 'nid' to the index the listing queries.");
     }
     $langcode = $this->getDefaultLangcode();
     $token = 'listingtrip' . bin2hex(random_bytes(6));
@@ -423,7 +423,7 @@ GQL;
     $definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', $this->getNodeType());
     $has_weight = isset($definitions['field_icms_weight']);
     if (in_array('weight', array_column($sort, 'field'), TRUE) && !$has_weight) {
-      $this->markTestSkipped("The node type '" . $this->getNodeType() . "' has no field_icms_weight, which its listing sorts by first. Restore the field from the bundle recipe if it was removed by mistake.");
+      $this->skipDeviation("The node type '" . $this->getNodeType() . "' has no field_icms_weight, which its listing sorts by first. Restore the field from the bundle recipe if it was removed by mistake.");
     }
 
     $token = 'listingtrip' . bin2hex(random_bytes(6));
@@ -469,7 +469,7 @@ GQL;
       $this->assertSame($expected, array_column($result['results'] ?? [], 'uuid'), "The listing on '{$index->id()}' returns the nodes sorted by " . json_encode($sort) . '.');
       return;
     }
-    $this->markTestSkipped('No index covering the bundle has all fields the listing sorts by (' . implode(', ', array_column($sort, 'field')) . '), so the sorted listing query fails there. Add them to the index the listing queries.');
+    $this->skipDeviation('No index covering the bundle has all fields the listing sorts by (' . implode(', ', array_column($sort, 'field')) . '), so the sorted listing query fails there. Add them to the index the listing queries.');
   }
 
   /**
@@ -506,7 +506,7 @@ GQL;
   protected function requireRoutingExtension(): void {
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['routing'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'routing' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'routing' schema extension.");
     }
   }
 
@@ -525,7 +525,7 @@ GQL;
       $this->markTestSkipped('Pathauto is not installed on this site.');
     }
     if (!$this->getBundlePathautoPatterns()) {
-      $this->markTestSkipped("No pathauto pattern is defined for '" . $this->getNodeType() . "' on this site, so its nodes are served under /node/{nid}. Add a pattern (the bundle recipe ships one) if that is not intended.");
+      $this->skipDeviation("No pathauto pattern is defined for '" . $this->getNodeType() . "' on this site, so its nodes are served under /node/{nid}. Add a pattern (the bundle recipe ships one) if that is not intended.");
     }
     $this->requireRoutingExtension();
 
@@ -600,7 +600,7 @@ GQL;
     }
     $this->assertSame([], $missing, "The GraphQL type '$type' does not expose fields of its $what.");
     if ($removed) {
-      $this->markTestSkipped("This site's '" . $this->getNodeType() . "' has no Drupal field for " . implode(', ', $removed) . "; the $what of the frontend queries it. Override that fragment in the project's frontend, or restore the field.");
+      $this->skipDeviation("This site's '" . $this->getNodeType() . "' has no Drupal field for " . implode(', ', $removed) . "; the $what of the frontend queries it. Override that fragment in the project's frontend, or restore the field.");
     }
   }
 
@@ -622,7 +622,7 @@ GQL;
     $this->requireRoutingExtension();
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['metatag'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'metatag' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'metatag' schema extension.");
     }
 
     $type = $this->getNodeType();
@@ -684,11 +684,14 @@ GQL;
     if (count($langcodes) < 2) {
       $this->markTestSkipped('The site has a single language.');
     }
-    if (!\Drupal::moduleHandler()->moduleExists('content_translation') || !\Drupal::service('content_translation.manager')->isEnabled('node', $type)) {
-      $this->markTestSkipped("The node type '$type' is not translatable on this site.");
+    if (!\Drupal::moduleHandler()->moduleExists('content_translation')) {
+      $this->markTestSkipped('The content_translation module is not installed on this site.');
+    }
+    if (!\Drupal::service('content_translation.manager')->isEnabled('node', $type)) {
+      $this->skipDeviation("The node type '$type' is not translatable on this site.");
     }
     if (!$this->getBundlePathautoPatterns()) {
-      $this->markTestSkipped("No pathauto pattern is defined for '$type', so its translations are not served under an alias. Add a pattern (the bundle recipe ships one) if that is not intended.");
+      $this->skipDeviation("No pathauto pattern is defined for '$type', so its translations are not served under an alias. Add a pattern (the bundle recipe ships one) if that is not intended.");
     }
     $this->requireRoutingExtension();
 
@@ -739,12 +742,12 @@ GQL;
     $this->requireContractItem('moderation');
     $type = $this->getNodeType();
     if (!$this->isIcmsBundleModerated('node', $type)) {
-      $this->markTestSkipped("The node type '$type' is not under content moderation on this site: there is no draft workflow to check. Add '$type' to a workflow if that is not intended.");
+      $this->skipDeviation("The node type '$type' is not under content moderation on this site: there is no draft workflow to check. Add '$type' to a workflow if that is not intended.");
     }
     $workflow = \Drupal::service('content_moderation.moderation_information')->getWorkflowForEntityTypeAndBundle('node', $type);
     foreach (['draft', 'published'] as $state) {
       if (!$workflow->getTypePlugin()->hasState($state)) {
-        $this->markTestSkipped("The workflow '{$workflow->id()}' of '$type' has no '$state' state; the test knows the shipped editorial states only. Cover the project's own workflow in a project test.");
+        $this->skipDeviation("The workflow '{$workflow->id()}' of '$type' has no '$state' state; the test knows the shipped editorial states only. Cover the project's own workflow in a project test.");
       }
     }
 

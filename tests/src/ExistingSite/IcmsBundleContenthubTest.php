@@ -84,11 +84,14 @@ GQL;
     $node = $this->createIcmsNodeWithTranslations(['type' => $this->getNodeType(), 'field_icms_contenthub_duration' => '5 minutes']);
     $langcodes = $this->getIcmsNodeLangcodes($node);
     if (count($langcodes) < 2) {
-      $this->markTestSkipped('The content hub is not translatable on this site.');
+      if (count($this->getSiteLangcodes()) < 2) {
+        $this->markTestSkipped('The site has a single language.');
+      }
+      $this->skipDeviation('The content hub is not translatable on this site.');
     }
     $this->requireLanguagePathPrefixes();
     if (!$node->getFieldDefinition('field_icms_contenthub_duration')->isTranslatable()) {
-      $this->markTestSkipped('This site made the duration field untranslatable, so every translation shows the same duration and there is nothing per language to check.');
+      $this->skipDeviation('This site made the duration field untranslatable, so every translation shows the same duration and there is nothing per language to check.');
     }
     foreach ($langcodes as $langcode) {
       $node->getTranslation($langcode)->set('field_icms_contenthub_duration', "Duration $langcode");

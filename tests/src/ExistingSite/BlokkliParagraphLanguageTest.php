@@ -80,9 +80,11 @@ class BlokkliParagraphLanguageTest extends IcmsExistingSiteBase {
     if (count($langcodes) < 2) {
       $this->markTestSkipped('The site has a single language.');
     }
-    if (!\Drupal::moduleHandler()->moduleExists('content_translation')
-      || !\Drupal::service('content_translation.manager')->isEnabled('node', $this->hostBundle)) {
-      $this->markTestSkipped("The host bundle '{$this->hostBundle}' is not translatable.");
+    if (!\Drupal::moduleHandler()->moduleExists('content_translation')) {
+      $this->markTestSkipped('The content_translation module is not installed on this site.');
+    }
+    if (!\Drupal::service('content_translation.manager')->isEnabled('node', $this->hostBundle)) {
+      $this->skipDeviation("The host bundle '{$this->hostBundle}' is not translatable.");
     }
     [$original, $translation] = array_values($langcodes);
 
@@ -116,13 +118,15 @@ class BlokkliParagraphLanguageTest extends IcmsExistingSiteBase {
     if (count($langcodes) < 2) {
       $this->markTestSkipped('The site has a single language.');
     }
-    if (!\Drupal::moduleHandler()->moduleExists('content_translation')
-      || !\Drupal::service('content_translation.manager')->isEnabled('node', $this->hostBundle)) {
-      $this->markTestSkipped("The host bundle '{$this->hostBundle}' is not translatable.");
+    if (!\Drupal::moduleHandler()->moduleExists('content_translation')) {
+      $this->markTestSkipped('The content_translation module is not installed on this site.');
+    }
+    if (!\Drupal::service('content_translation.manager')->isEnabled('node', $this->hostBundle)) {
+      $this->skipDeviation("The host bundle '{$this->hostBundle}' is not translatable.");
     }
     $roles = $this->getEditorRoles();
     if (!$roles) {
-      $this->markTestSkipped('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
+      $this->skipDeviation('No editor role (non-admin role with "create paragraphs blokkli edit state") exists on this site.');
     }
     $default = $this->getDefaultLangcode();
     $langcode = current(array_diff($langcodes, [$default]));
@@ -138,7 +142,7 @@ class BlokkliParagraphLanguageTest extends IcmsExistingSiteBase {
       'uid' => $editor->id(),
     ]);
     if (!$host->access('update', $editor)) {
-      $this->markTestSkipped("The editor role '" . reset($roles)->id() . "' may not edit '{$this->hostBundle}' content.");
+      $this->skipDeviation("The editor role '" . reset($roles)->id() . "' may not edit '{$this->hostBundle}' content.");
     }
 
     /** @var \Drupal\Core\Session\AccountSwitcherInterface $switcher */

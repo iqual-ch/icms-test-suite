@@ -102,11 +102,11 @@ GQL;
   protected function requireContentSearchIndex(): IndexInterface {
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['search_api_query'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'search_api_query' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'search_api_query' schema extension.");
     }
     $index = $this->getSearchIndexes()['content_search'] ?? NULL;
     if (!$index || !$index->isValidDatasource('entity:node') || !$index->hasValidServer()) {
-      $this->markTestSkipped('No enabled content_search index with a node datasource exists.');
+      $this->skipDeviation('No enabled content_search index with a node datasource exists.');
     }
     return $index;
   }
@@ -121,7 +121,7 @@ GQL;
     $definition = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', 'icms_page')['field_icms_topics'] ?? NULL;
     $vocabularies = $definition && $definition->getSetting('target_type') === 'taxonomy_term' ? array_keys($definition->getSetting('handler_settings')['target_bundles'] ?? []) : [];
     if (!$vocabularies) {
-      $this->markTestSkipped('Pages have no topics field referencing a vocabulary on this site.');
+      $this->skipDeviation('Pages have no topics field referencing a vocabulary on this site.');
     }
     $term = Term::create([
       'vid' => reset($vocabularies),
@@ -213,8 +213,11 @@ GQL;
     $index = $this->requireContentSearchIndex();
     $default = $this->getDefaultLangcode();
     $others = array_diff($this->getSiteLangcodes(), [$default]);
-    if (!$others || !\Drupal::moduleHandler()->moduleExists('content_translation') || !\Drupal::service('content_translation.manager')->isEnabled('node', 'icms_page')) {
-      $this->markTestSkipped('The site has a single language or pages are not translatable.');
+    if (!$others || !\Drupal::moduleHandler()->moduleExists('content_translation')) {
+      $this->markTestSkipped('The site has a single language or the content_translation module is not installed.');
+    }
+    if (!\Drupal::service('content_translation.manager')->isEnabled('node', 'icms_page')) {
+      $this->skipDeviation('Pages (icms_page) are not translatable on this site.');
     }
     $this->requireLanguagePathPrefixes();
     $token = 'searchlang' . bin2hex(random_bytes(6));
@@ -270,7 +273,7 @@ GQL;
     $index = $this->requireContentSearchIndex();
     $token = 'searchpage' . bin2hex(random_bytes(6));
     if (!array_key_exists('title_sort', $index->getFields())) {
-      $this->markTestSkipped('The content_search index has no title_sort field, which the test sorts by for a stable order. Add title_sort (content_search ships it) to run the test.');
+      $this->skipDeviation('The content_search index has no title_sort field, which the test sorts by for a stable order. Add title_sort (content_search ships it) to run the test.');
     }
     $default = $this->getDefaultLangcode();
     $pages = [

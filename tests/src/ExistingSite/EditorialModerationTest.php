@@ -47,7 +47,7 @@ GQL;
   protected function setUp(): void {
     parent::setUp();
     if (!$this->isIcmsBundleModerated('node', 'icms_page')) {
-      $this->markTestSkipped('Pages (icms_page) are not under content moderation on this site: there is no draft workflow to check. Add icms_page to a workflow if that is not intended.');
+      $this->skipDeviation('Pages (icms_page) are not under content moderation on this site: there is no draft workflow to check. Add icms_page to a workflow if that is not intended.');
     }
     // The frontend's token request is anonymous, so the in-process queries
     // run as the anonymous user too: a test user would also hold whatever a
@@ -55,7 +55,7 @@ GQL;
     // on a site where every account is staff).
     $anonymous = Role::load(RoleInterface::ANONYMOUS_ID);
     if (!$anonymous?->hasPermission('access content')) {
-      $this->markTestSkipped("Anonymous visitors lack the 'access content' permission on this site: no page is public, so drafts cannot be told apart from published pages.");
+      $this->skipDeviation("Anonymous visitors lack the 'access content' permission on this site: no page is public, so drafts cannot be told apart from published pages.");
     }
     $this->setCurrentUser(new AnonymousUserSession());
   }
@@ -105,7 +105,7 @@ GQL, ['draft' => $draft->uuid(), 'published' => $published->uuid()]);
   public function testForwardDraftDoesNotReplaceThePublishedRevision(): void {
     $states = $this->getModerationStates();
     if (!isset($states['draft'])) {
-      $this->markTestSkipped('The workflow has no draft state that stays off the default revision.');
+      $this->skipDeviation('The workflow has no draft state that stays off the default revision.');
     }
     $node = $this->createIcmsNode(['moderation_state' => $states['published']]);
     $published_title = $node->getTitle();
@@ -162,11 +162,11 @@ GQL, ['draft' => $draft->uuid(), 'published' => $published->uuid()]);
       }
     }
     if (!isset($states['published'])) {
-      $this->markTestSkipped('The page workflow has no published state that is the default revision.');
+      $this->skipDeviation('The page workflow has no published state that is the default revision.');
     }
     $states['unpublished'] = $states['draft'] ?? $states['fallback'] ?? NULL;
     if ($states['unpublished'] === NULL) {
-      $this->markTestSkipped('The page workflow has no unpublished state.');
+      $this->skipDeviation('The page workflow has no unpublished state.');
     }
     return $states;
   }

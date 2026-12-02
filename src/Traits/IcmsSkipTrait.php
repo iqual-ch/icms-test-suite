@@ -31,8 +31,39 @@ use Drupal\Core\Site\Settings;
  *
  * Every entry needs a reason — it is printed with the skip, so the CI output
  * documents why a part of the contract is not verified on this project.
+ *
+ * Tests also skip themselves where a project changed or removed what they
+ * check (skipDeviation()). On the product as shipped, the ICMS monorepo, such
+ * a deviation is a regression; there `$settings['icms_test_suite']['strict']`
+ * is TRUE and turns those skips into failures. Projects leave it off.
  */
 trait IcmsSkipTrait {
+
+  /**
+   * Whether the site is the product as shipped, see skipDeviation().
+   */
+  protected function isStrictMode(): bool {
+    return !empty(Settings::get('icms_test_suite', [])['strict']);
+  }
+
+  /**
+   * Skips the test where the site deviates from the product; fails in strict mode.
+   *
+   * For what a project may have customized on purpose: an index field, a
+   * pathauto pattern, a workflow, an editor role. Skips that hold on the
+   * product as well call markTestSkipped() instead: a bundle or module that is
+   * not installed, a single language, the environment, the product's own
+   * opt-outs and known defects.
+   *
+   * @param string $message
+   *   What deviates and what to do if that is not intended.
+   */
+  protected function skipDeviation(string $message): never {
+    if ($this->isStrictMode()) {
+      $this->fail("$message (Strict mode, \$settings['icms_test_suite']['strict']: this site is the product as shipped, so the deviation is a regression.)");
+    }
+    $this->markTestSkipped($message);
+  }
 
   /**
    * Skips the current test if the project's settings opt out of it.

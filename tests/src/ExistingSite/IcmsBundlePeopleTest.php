@@ -96,11 +96,11 @@ GQL;
   protected function indexInContentSearch(NodeInterface $node): void {
     $index = $this->getSearchIndexes()['content_search'] ?? NULL;
     if (!$index || !$index->isValidDatasource('entity:node')) {
-      $this->markTestSkipped('No enabled content_search index with a node datasource exists.');
+      $this->skipDeviation('No enabled content_search index with a node datasource exists.');
     }
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['search_api_query'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'search_api_query' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'search_api_query' schema extension.");
     }
     $this->indexItems($index, [$this->getNodeItemId($node)], 'People');
   }
@@ -140,7 +140,7 @@ GQL;
     }
     $sitemap = \Drupal::service('simple_sitemap.generator')->getDefaultSitemap();
     if (!$sitemap || !$sitemap->isEnabled()) {
-      $this->markTestSkipped('The default sitemap variant is not enabled on this site.');
+      $this->skipDeviation('The default sitemap variant is not enabled on this site.');
     }
     $generator = \Drupal::service('plugin.manager.simple_sitemap.url_generator')->createInstance('entity');
     $generator->setSitemap($sitemap);
@@ -153,7 +153,7 @@ GQL;
     $listed_only = $this->createPerson(['field_icms_listed_only' => TRUE]);
 
     if (!$entries($normal)) {
-      $this->markTestSkipped("People are not indexed in the '{$sitemap->id()}' sitemap variant, so there is no listed-only person to keep out. Index icms_people in the sitemap if that is not intended.");
+      $this->skipDeviation("People are not indexed in the '{$sitemap->id()}' sitemap variant, so there is no listed-only person to keep out. Index icms_people in the sitemap if that is not intended.");
     }
     $this->assertNotEmpty($entries($normal), 'A normal person is listed in the sitemap.');
     $this->assertSame([], $entries($listed_only), 'A "listed only" person is not listed in the sitemap.');
@@ -227,11 +227,13 @@ GQL, ['uuid' => $paragraph->uuid()]);
       default => NULL,
     };
     if ($gone !== NULL) {
-      $this->markTestSkipped("On this site $gone, so the job titles the people recipe ships are replaced or gone; the frontend's people fragments read them as fieldIcmsPeopleJobTitle. Override those fragments in the project's frontend and cover the project's own job titles in a project test, or restore the field and vocabulary from the people recipe.");
+      $this->skipDeviation("On this site $gone, so the job titles the people recipe ships are replaced or gone; the frontend's people fragments read them as fieldIcmsPeopleJobTitle. Override those fragments in the project's frontend and cover the project's own job titles in a project test, or restore the field and vocabulary from the people recipe.");
     }
-    if (!\Drupal::moduleHandler()->moduleExists('content_translation')
-      || !\Drupal::service('content_translation.manager')->isEnabled('taxonomy_term', 'icms_job_titles')) {
-      $this->markTestSkipped("Job titles are not translatable on this site, so a job title shows the same label in every language. The people recipe enables translation for the vocabulary (language.content_settings.taxonomy_term.icms_job_titles); enable it for the Job titles vocabulary if that is not intended.");
+    if (!\Drupal::moduleHandler()->moduleExists('content_translation')) {
+      $this->markTestSkipped('The content_translation module is not installed on this site.');
+    }
+    if (!\Drupal::service('content_translation.manager')->isEnabled('taxonomy_term', 'icms_job_titles')) {
+      $this->skipDeviation("Job titles are not translatable on this site, so a job title shows the same label in every language. The people recipe enables translation for the vocabulary (language.content_settings.taxonomy_term.icms_job_titles); enable it for the Job titles vocabulary if that is not intended.");
     }
     $this->requireLanguagePathPrefixes();
 
@@ -276,7 +278,7 @@ GQL, ['uuid' => $person->uuid()], $langcode);
   public function testListingSortsAlphabeticallyAndByWeight(): void {
     $indexes = array_filter($this->requireListingIndexes(), static fn ($index) => array_key_exists('lastname', $index->getFields()) && array_key_exists('weight', $index->getFields()));
     if (!$indexes) {
-      $this->markTestSkipped('No index covering people has the lastname and weight fields, so the alphabetical and weight sorting of the people listing fails. Add both to the index the listing queries (the people recipe adds them to content_search).');
+      $this->skipDeviation('No index covering people has the lastname and weight fields, so the alphabetical and weight sorting of the people listing fails. Add both to the index the listing queries (the people recipe adds them to content_search).');
     }
     $langcode = $this->getDefaultLangcode();
     $token = 'sortingtrip' . bin2hex(random_bytes(6));

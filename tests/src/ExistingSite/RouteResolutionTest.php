@@ -58,7 +58,7 @@ GQL;
     parent::setUp();
     $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
     if (empty($extensions['routing'])) {
-      $this->markTestSkipped("The GraphQL server does not enable the 'routing' schema extension.");
+      $this->skipDeviation("The GraphQL server does not enable the 'routing' schema extension.");
     }
   }
 
@@ -108,7 +108,7 @@ GQL;
       $checked++;
     }
     if (!$checked) {
-      $this->markTestSkipped('No pathauto pattern applies to pages (icms_page) in any language of this site, so pages get no generated alias.');
+      $this->skipDeviation('No pathauto pattern applies to pages (icms_page) in any language of this site, so pages get no generated alias.');
     }
   }
 
@@ -187,7 +187,7 @@ GQL;
    */
   protected function requireLanguagePathPrefixes(): void {
     if (!$this->hasLanguagePathPrefixes()) {
-      $this->markTestSkipped('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
+      $this->skipDeviation('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
     }
   }
 
