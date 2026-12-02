@@ -100,18 +100,23 @@ GQL, ['uuid' => $node->uuid()]);
   }
 
   /**
-   * A location without optional contact data and opening hours still resolves.
+   * A location without the optional contact data resolves with them empty.
    *
-   * Only address and coordinates are required; the page and the map must cope
-   * with the rest being empty (opening hours come with default values).
+   * Only address and coordinates are required: the schema has to expose email
+   * and phone as nullable (graphqlQuery() fails on a GraphQL error), so a
+   * location page without them renders. Opening hours come with default
+   * values, which a project may change, so only their shape is checked.
    */
   public function testOptionalFieldsMayBeEmpty(): void {
     $node = $this->createIcmsNode(['type' => 'icms_location'] + $this->getNodeValues());
-    $data = $this->graphqlQuery('query l($uuid: String!) { entityByUuid(entityType: NODE, uuid: $uuid) { ... on NodeIcmsLocation { fieldIcmsEmail fieldIcmsPhone fieldIcmsOpeningHours { day } } } }', ['uuid' => $node->uuid()]);
-    $this->assertArrayHasKey('entityByUuid', $data);
-    $this->assertEmpty($data['entityByUuid']['fieldIcmsEmail'] ?? NULL);
-    // The field ships default opening hours, so the list is not empty.
-    foreach ($data['entityByUuid']['fieldIcmsOpeningHours'] ?? [] as $item) {
+    $data = $this->graphqlQuery('query l($uuid: String!) { entityByUuid(entityType: NODE, uuid: $uuid) { ... on NodeIcmsLocation { uuid fieldIcmsEmail fieldIcmsPhone fieldIcmsOpeningHours { day } } } }', ['uuid' => $node->uuid()]);
+    $location = $data['entityByUuid'] ?? NULL;
+    $this->assertSame($node->uuid(), $location['uuid'] ?? NULL, 'The location without optional data resolves.');
+    // NULL unless a project gave the fields a default value.
+    $this->assertSame($node->get('field_icms_email')->value, $location['fieldIcmsEmail'], 'An empty email is exposed as null.');
+    $this->assertSame($node->get('field_icms_phone')->value, $location['fieldIcmsPhone'], 'An empty phone number is exposed as null.');
+    $this->assertIsArray($location['fieldIcmsOpeningHours'], 'The opening hours are a list.');
+    foreach ($location['fieldIcmsOpeningHours'] as $item) {
       $this->assertIsInt($item['day']);
     }
   }

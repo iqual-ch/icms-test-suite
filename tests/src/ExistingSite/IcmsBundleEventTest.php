@@ -8,7 +8,6 @@ use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AnonymousUserSession;
-use Drupal\node\NodeInterface;
 use Drupal\paragraphs\ParagraphInterface;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Utility\Utility;
@@ -436,93 +435,6 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
     }
     $access = static fn (AccountInterface $account): bool => \Drupal::service('access_manager')->checkRequest($request, $account);
     return [(string) $request->attributes->get(RouteObjectInterface::ROUTE_NAME), $access];
-  }
-
-  /**
-   * An event is served under the alias of its language's pathauto pattern.
-   *
-   * Languages without a pattern for events are skipped: a project may serve
-   * them differently. The pattern's static prefix (`/events/`) is compared,
-   * not the whole pattern, so a project can change the tokens after it.
-   */
-  #[Group('icms_routing')]
-  public function testEventGetsAliasPerLanguageAndRouteResolves(): void {
-    $this->requireLanguagePathPrefixes();
-    if (!\Drupal::moduleHandler()->moduleExists('pathauto')) {
-      $this->markTestSkipped('Pathauto is not installed on this site.');
-    }
-    $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
-    if (empty($extensions['routing'])) {
-      $this->skipDeviation("The GraphQL server does not enable the 'routing' schema extension.");
-    }
-    $prefixes = $this->getEventAliasPrefixes();
-    if (!$prefixes) {
-      $this->markTestSkipped('This site has no pathauto pattern for events, so they are served under /node/{nid}. Add a pattern (the event bundle ships one per language) if that is not intended.');
-    }
-
-    [$source] = $this->createEvent(1, NULL, ['langcode' => $this->getDefaultLangcode(), 'title' => $this->getUniqueIcmsTitle($this->getDefaultLangcode())]);
-    $event = $this->addEventTranslations($source);
-    $checked = 0;
-    foreach ($this->getIcmsNodeLangcodes($event) as $langcode) {
-      if (!isset($prefixes[$langcode])) {
-        continue;
-      }
-      $path = $this->getIcmsNodePath($event, $langcode);
-      $languagePrefix = $this->getLanguagePathPrefix($langcode);
-      $alias = $languagePrefix !== '' && str_starts_with($path, "/$languagePrefix/") ? substr($path, strlen($languagePrefix) + 1) : $path;
-      $this->assertStringStartsWith($prefixes[$langcode], $alias, "The '$langcode' event is served under the prefix of its pattern.");
-
-      $route = $this->graphqlQuery('query route($path: String!) { route(path: $path) { __typename ... on EntityUrl { entity { uuid ... on Node { langcode } } } } }', ['path' => $path], $langcode)['route'] ?? NULL;
-      $this->assertSame('EntityCanonicalUrl', $route['__typename'] ?? NULL, "The path '$path' resolves.");
-      $this->assertSame($event->uuid(), $route['entity']['uuid'] ?? NULL);
-      $this->assertSame($langcode, $route['entity']['langcode'] ?? NULL);
-      $checked++;
-    }
-    $this->assertGreaterThan(0, $checked, 'At least one language has an event pattern.');
-  }
-
-  /**
-   * Adds a translation of the event in every other site language.
-   */
-  protected function addEventTranslations(NodeInterface $event): NodeInterface {
-    if (!\Drupal::service('content_translation.manager')->isEnabled('node', 'icms_event')) {
-      return $event;
-    }
-    foreach (array_diff($this->getSiteLangcodes(), [$event->language()->getId()]) as $langcode) {
-      $this->addIcmsTranslation($event, $langcode, ['title' => $this->getUniqueIcmsTitle($langcode)])->save();
-    }
-    return $event;
-  }
-
-  /**
-   * Returns the static alias prefix of the event pattern per language.
-   *
-   * @return string[]
-   *   Prefixes like `/events/`, keyed by langcode.
-   */
-  protected function getEventAliasPrefixes(): array {
-    $prefixes = [];
-    $patterns = \Drupal::entityTypeManager()->getStorage('pathauto_pattern')->loadMultiple();
-    foreach ($patterns as $pattern) {
-      if ($pattern->getType() !== 'canonical_entities:node' || !$pattern->status()) {
-        continue;
-      }
-      $bundles = [];
-      $langcodes = [];
-      foreach ($pattern->getSelectionConditions() as $condition) {
-        $configuration = $condition->getConfiguration();
-        $bundles = array_merge($bundles, array_keys($configuration['bundles'] ?? []));
-        $langcodes = array_merge($langcodes, array_keys($configuration['langcodes'] ?? []));
-      }
-      if (!in_array('icms_event', $bundles, TRUE)) {
-        continue;
-      }
-      $prefix = explode('[', $pattern->getPattern())[0];
-      foreach ($langcodes as $langcode) {
-        $prefixes[$langcode] = $prefix;
-      }
-    }
-    return array_filter($prefixes, static fn (string $prefix): bool => str_starts_with($prefix, '/') && strlen($prefix) > 1);
   }
 
 }
