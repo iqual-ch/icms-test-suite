@@ -213,12 +213,25 @@ GQL, ['uuid' => $paragraph->uuid()]);
 
   /**
    * Job titles are a translatable vocabulary resolved in the request language.
+   *
+   * A project that replaced the job title field or its vocabulary with its own
+   * skips: the product's job titles are gone, so there is nothing to check.
    */
   public function testJobTitleResolvesWithItsLabelInTheRequestedLanguage(): void {
-    $this->assertNotNull(Vocabulary::load('icms_job_titles'), 'The icms_job_titles vocabulary exists.');
+    $field = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', 'icms_people')['field_icms_people_job_title'] ?? NULL;
+    $targets = array_keys($field?->getSetting('handler_settings')['target_bundles'] ?? []);
+    $gone = match (TRUE) {
+      $field === NULL => "'icms_people' has no field_icms_people_job_title",
+      $field->getSetting('target_type') !== 'taxonomy_term' || ($targets && !in_array('icms_job_titles', $targets, TRUE)) => "field_icms_people_job_title of 'icms_people' does not reference the icms_job_titles vocabulary",
+      Vocabulary::load('icms_job_titles') === NULL => 'the icms_job_titles vocabulary does not exist',
+      default => NULL,
+    };
+    if ($gone !== NULL) {
+      $this->markTestSkipped("On this site $gone, so the job titles the people recipe ships are replaced or gone; the frontend's people fragments read them as fieldIcmsPeopleJobTitle. Override those fragments in the project's frontend and cover the project's own job titles in a project test, or restore the field and vocabulary from the people recipe.");
+    }
     if (!\Drupal::moduleHandler()->moduleExists('content_translation')
       || !\Drupal::service('content_translation.manager')->isEnabled('taxonomy_term', 'icms_job_titles')) {
-      $this->markTestSkipped('Job titles are not translatable on this site.');
+      $this->markTestSkipped("Job titles are not translatable on this site, so a job title shows the same label in every language. The people recipe enables translation for the vocabulary (language.content_settings.taxonomy_term.icms_job_titles); enable it for the Job titles vocabulary if that is not intended.");
     }
     $this->requireLanguagePathPrefixes();
 
