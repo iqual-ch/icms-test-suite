@@ -220,6 +220,7 @@ GQL, ['uuid' => $paragraph->uuid()]);
       || !\Drupal::service('content_translation.manager')->isEnabled('taxonomy_term', 'icms_job_titles')) {
       $this->markTestSkipped('Job titles are not translatable on this site.');
     }
+    $this->requireLanguagePathPrefixes();
 
     $default = $this->getDefaultLangcode();
     $term = Term::create(['vid' => 'icms_job_titles', 'langcode' => $default, 'name' => 'Job ' . $this->randomMachineName(6)]);

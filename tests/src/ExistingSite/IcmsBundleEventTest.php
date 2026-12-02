@@ -414,7 +414,9 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
    * them differently. The pattern's static prefix (`/events/`) is compared,
    * not the whole pattern, so a project can change the tokens after it.
    */
+  #[Group('icms_routing')]
   public function testEventGetsAliasPerLanguageAndRouteResolves(): void {
+    $this->requireLanguagePathPrefixes();
     if (!\Drupal::moduleHandler()->moduleExists('pathauto')) {
       $this->markTestSkipped('Pathauto is not installed on this site.');
     }

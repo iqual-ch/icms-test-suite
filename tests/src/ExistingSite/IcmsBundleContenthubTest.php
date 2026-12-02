@@ -86,6 +86,7 @@ GQL;
     if (count($langcodes) < 2) {
       $this->markTestSkipped('The content hub is not translatable on this site.');
     }
+    $this->requireLanguagePathPrefixes();
     if (!$node->getFieldDefinition('field_icms_contenthub_duration')->isTranslatable()) {
       $this->markTestSkipped('This site made the duration field untranslatable.');
     }

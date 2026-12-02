@@ -25,4 +25,16 @@ abstract class IcmsBundleExistingSiteBase extends IcmsExistingSiteBase {
     $this->requireIcmsBundle(static::ICMS_BUNDLE);
   }
 
+  /**
+   * Skips the test unless the site has a GraphQL endpoint per language.
+   *
+   * Tests that query a translation through `/{prefix}/graphql`, like the
+   * frontend does, need languages negotiated by URL path prefix.
+   */
+  protected function requireLanguagePathPrefixes(): void {
+    if (!$this->hasLanguagePathPrefixes()) {
+      $this->markTestSkipped('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
+    }
+  }
+
 }

@@ -512,8 +512,10 @@ GQL;
    * `route(path:)` in the language of the path prefix. Only languages a
    * pattern applies to are asserted: a project may exempt a language.
    */
+  #[Group('icms_routing')]
   public function testPathautoAliasResolvesInEveryLanguage(): void {
     $this->requireContractItem('pathauto');
+    $this->requireLanguagePathPrefixes();
     if (!\Drupal::moduleHandler()->moduleExists('pathauto')) {
       $this->markTestSkipped('Pathauto is not installed on this site.');
     }
@@ -668,8 +670,10 @@ GQL;
    * for the page); the frontend asks for each translation under its own
    * language prefix and has to get that translation.
    */
+  #[Group('icms_routing')]
   public function testTranslationIsServedInItsLanguageAndKeepsParagraphLanguages(): void {
     $this->requireContractItem('translation');
+    $this->requireLanguagePathPrefixes();
     $langcodes = $this->getSiteLangcodes();
     $type = $this->getNodeType();
     if (count($langcodes) < 2) {

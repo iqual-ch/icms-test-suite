@@ -124,7 +124,9 @@ GQL, ['uuid' => $node->uuid()]);
    * each language prefix; skipped where a project removed a field or made it
    * translatable.
    */
+  #[Group('icms_routing')]
   public function testAddressAndCoordinatesAreSharedAcrossTranslations(): void {
+    $this->requireLanguagePathPrefixes();
     $definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', 'icms_location');
     foreach (['field_icms_address', 'field_icms_coordinates'] as $field) {
       if (!isset($definitions[$field]) || $definitions[$field]->isTranslatable()) {

@@ -213,6 +213,7 @@ GQL;
     if (!$others || !\Drupal::moduleHandler()->moduleExists('content_translation') || !\Drupal::service('content_translation.manager')->isEnabled('node', 'icms_page')) {
       $this->markTestSkipped('The site has a single language or pages are not translatable.');
     }
+    $this->requireLanguagePathPrefixes();
     $token = 'searchlang' . bin2hex(random_bytes(6));
     $page = $this->createSearchPage($token, $others);
     $this->indexNodes($index, [$page]);
