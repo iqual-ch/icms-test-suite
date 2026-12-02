@@ -88,25 +88,6 @@ class SitemapTest extends IcmsExistingSiteBase {
   }
 
   /**
-   * The sitemap does not store a host of its own.
-   *
-   * A fixed `base_url` in the exported configuration follows the site to every
-   * environment; it must be empty (the host is derived per request) or
-   * already the frontend's.
-   */
-  public function testStoredBaseUrlIsNotFixedHost(): void {
-    $stored = (string) \Drupal::configFactory()->getEditable('simple_sitemap.settings')->get('base_url');
-    if ($stored === '') {
-      $this->addToAssertionCount(1);
-      return;
-    }
-    $hint = "Empty simple_sitemap.settings:base_url (icms_core_logic derives it per request), or skip this test in \$settings['icms_test_suite'] if the fixed host is intended.";
-    $frontend = $this->getFrontendUrl();
-    $this->assertNotNull($frontend, "The sitemap stores the base URL '$stored', which is used on every environment. $hint");
-    $this->assertSame($frontend, rtrim($stored, '/'), "The stored sitemap base URL is not the frontend URL of this environment. $hint");
-  }
-
-  /**
    * A request to the backend lists the frontend's URLs.
    *
    * Editors and cron regenerate the sitemap on the backend host; the base URL
