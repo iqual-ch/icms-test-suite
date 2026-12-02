@@ -240,15 +240,19 @@ trait IcmsContentCreationTrait {
    * Skips the test when an entity built from the suite defaults is invalid.
    *
    * A violation on a project-added field (Domain Access, a custom required
-   * field) skips the test and names the setting that provides the value. A
-   * violation on a product field (`field_icms_*`) is a gap in the suite — the
-   * test creating the entity has to supply the value — and fails instead, so
-   * a bundle contract never goes untested behind a green skip. Tests that
-   * don't depend on product fields can ignore them.
+   * field) skips the test and names the setting that provides the value. So
+   * does a required product field (`field_icms_*`) left empty: a project may
+   * make an optional product field required, and the suite cannot tell that
+   * from a product requirement it misses (in the monorepo, where the product
+   * is as shipped, such a skip means the test has to provide the value). Any
+   * other violation on a product field is a gap in the suite and fails, so a
+   * bundle contract never goes untested behind a green skip. Tests that don't
+   * depend on product fields can ignore them.
    */
   protected function skipUnlessValid(ContentEntityInterface $entity, bool $ignore_product_fields = FALSE): void {
     $product = [];
     $project = [];
+    $required = [];
     $configured = $this->getIcmsContentDefaults($entity->getEntityTypeId(), $entity->bundle());
     foreach ($entity->validate() as $violation) {
       $path = $violation->getPropertyPath();
@@ -268,18 +272,24 @@ trait IcmsContentCreationTrait {
         continue;
       }
       $message = ($path ? "$path: " : '') . strip_tags((string) $violation->getMessage());
-      if (str_starts_with($path, 'field_icms_')) {
-        if (!$ignore_product_fields) {
-          $product[] = $message;
-        }
+      $field = explode('.', $path, 2)[0];
+      if (!str_starts_with($field, 'field_icms_')) {
+        $project[] = $message;
+      }
+      elseif ($ignore_product_fields) {
+        continue;
+      }
+      elseif ($entity->hasField($field) && $entity->getFieldDefinition($field)->isRequired() && $entity->get($field)->isEmpty()) {
+        $project[] = $message;
+        $required[$field] = $field;
       }
       else {
-        $project[] = $message;
+        $product[] = $message;
       }
     }
     if ($product) {
       $this->fail(sprintf(
-        "Cannot create a valid %s '%s': a product field has no value (%s). The test has to provide it.",
+        "Cannot create a valid %s '%s': a product field has an invalid value (%s). The test has to provide a valid one.",
         $entity->getEntityTypeId(),
         $entity->bundle(),
         implode('; ', $product),
@@ -288,13 +298,17 @@ trait IcmsContentCreationTrait {
     if (!$project) {
       return;
     }
+    $key = sprintf("\$settings['icms_test_suite']['content']['%s']['%s']", $entity->getEntityTypeId(), $entity->bundle());
     $this->markTestSkipped(sprintf(
-      "Cannot create a valid %s '%s' with the suite defaults (%s). Provide the project's values via \$settings['icms_test_suite']['content']['%s']['%s'].",
+      "Cannot create a valid %s '%s' with the suite defaults (%s). Provide the project's values via %s.%s",
       $entity->getEntityTypeId(),
       $entity->bundle(),
       implode('; ', $project),
-      $entity->getEntityTypeId(),
-      $entity->bundle(),
+      $key,
+      $required ? sprintf(
+        " That includes the product fields the project made required (%s). In the ICMS monorepo this skip means the product requires them and the test has to provide the values.",
+        implode(', ', $required),
+      ) : '',
     ));
   }
 
