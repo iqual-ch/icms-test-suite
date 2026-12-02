@@ -46,17 +46,18 @@ class IcmsBundleEventTest extends IcmsBundleContractTestBase {
    * {@inheritdoc}
    *
    * The event bundle ships no `node__icms_event` metatag defaults, unlike the
-   * other content bundles (product defect, reported in ICMS-758). Events fall
-   * back to the global defaults; testEventReturnsTitleAndCanonicalMetatags()
-   * pins what they get. The opt-out applies only while the defaults are
-   * missing, so shipping them turns the shared metatag test on by itself.
+   * other content bundles, so events get no Schema.org structured data
+   * (product defect ICMS-937). Events still get title and canonical from the
+   * content defaults, which testMetatagsResolveForTheNode() asserts. The
+   * opt-out applies only while the defaults are missing, so shipping them (or
+   * a project adding its own) turns the test on by itself.
    */
   protected function getContractOptOuts(): array {
     $defaults = \Drupal::moduleHandler()->moduleExists('metatag') ? \Drupal::entityTypeManager()->getStorage('metatag_defaults')->load('node__icms_event') : NULL;
     if ($defaults !== NULL) {
       return [];
     }
-    return ['metatag' => 'The event bundle ships no node__icms_event metatag defaults (ICMS-758).'];
+    return ['metatag_defaults' => 'Known product defect ICMS-937: the event bundle ships no node__icms_event metatag defaults, so events have no Schema.org structured data. Nothing to do in the project; the test runs again once the bundle ships them.'];
   }
 
   /**
@@ -489,40 +490,6 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
       }
     }
     return array_filter($prefixes, static fn (string $prefix): bool => str_starts_with($prefix, '/') && strlen($prefix) > 1);
-  }
-
-  /**
-   * An event page returns a title and canonical meta tag.
-   *
-   * The event bundle ships no `node__icms_event` metatag defaults today; the
-   * tags come from the global defaults. A project that adds defaults for
-   * events is asserted to have a valid entity.
-   */
-  public function testEventReturnsTitleAndCanonicalMetatags(): void {
-    if (!\Drupal::moduleHandler()->moduleExists('metatag')) {
-      $this->markTestSkipped('The metatag module is not installed on this site.');
-    }
-    $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
-    foreach (['routing', 'metatag'] as $extension) {
-      if (empty($extensions[$extension])) {
-        $this->markTestSkipped("The GraphQL server does not enable the '$extension' schema extension.");
-      }
-    }
-    [$event] = $this->createEvent(1);
-    $path = $this->getIcmsNodePath($event, $event->language()->getId());
-    $route = $this->graphqlQuery('query route($path: String!) { route(path: $path) { ... on EntityUrl { metatags { id attributes { key value } } } } }', ['path' => $path], $event->language()->getId())['route'] ?? NULL;
-    $tags = [];
-    foreach ($route['metatags'] ?? [] as $tag) {
-      $tags[$tag['id']] = array_column($tag['attributes'], 'value', 'key');
-    }
-    $this->assertArrayHasKey('title', $tags, 'The event has a title meta tag.');
-    $this->assertArrayHasKey('canonical_url', $tags, 'The event has a canonical link.');
-
-    $defaults = \Drupal::entityTypeManager()->getStorage('metatag_defaults')->load('node__icms_event');
-    if ($defaults === NULL) {
-      $this->markTestIncomplete('Known defect (found in ICMS-758, no ticket yet): the event bundle ships no node__icms_event metatag defaults, unlike the other bundles; events fall back to the global defaults. Title and canonical are asserted above.');
-    }
-    $this->assertTrue($defaults->status(), 'The event metatag defaults are enabled.');
   }
 
 }

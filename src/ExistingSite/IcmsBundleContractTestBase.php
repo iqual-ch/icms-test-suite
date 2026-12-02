@@ -39,7 +39,9 @@ use PHPUnit\Framework\Attributes\Group;
  * @endcode
  *
  * The items: `listing`, `listing_sort`, `listing_exclusion`, `pathauto`,
- * `teaser`, `metatag`, `translation` and `moderation`. A bundle with a
+ * `teaser`, `metatag`, `metatag_defaults`, `translation` and `moderation`.
+ * The opt-outs are the product's: a project that deviates skips the test
+ * through `$settings['icms_test_suite']` (see IcmsSkipTrait). A bundle with a
  * different contract overrides the hooks instead: getNodeValues(),
  * getListingSort() and getTeaserFields().
  */
@@ -148,8 +150,9 @@ GQL;
    * The shared items this bundle does not take part in, with the reason.
    *
    * Keys: `listing`, `listing_sort`, `listing_exclusion`, `pathauto`,
-   * `teaser`, `metatag`, `translation`, `moderation`. A listed item is
-   * skipped with its reason, so the CI log documents the deviation.
+   * `teaser`, `metatag`, `metatag_defaults`, `translation`, `moderation`.
+   * A listed item is skipped with its reason, so the CI log documents the
+   * deviation.
    *
    * @return array<string, string>
    *   Reasons keyed by item.
@@ -595,13 +598,16 @@ GQL;
   }
 
   /**
-   * The metatag defaults of the bundle exist and resolve for a node.
+   * A node of the bundle gets a title and a canonical link from metatag.
    *
-   * Without `node__icms_<bundle>` the node falls back to the global defaults
-   * and loses its schema.org markup; the frontend renders the resolved tags
+   * The defaults are merged the way metatag does it (global, content, then
+   * the node type), so a project may keep them on any level. As in
+   * MetatagOutputTest for pages, values are compared only where the defaults
+   * still use the tokens ICMS ships; the frontend renders the resolved tags
    * of the route.
    */
-  public function testMetatagDefaultsExistAndResolve(): void {
+  #[Group('icms_metatag')]
+  public function testMetatagsResolveForTheNode(): void {
     $this->requireContractItem('metatag');
     if (!\Drupal::moduleHandler()->moduleExists('metatag')) {
       $this->markTestSkipped('The metatag module is not installed on this site.');
@@ -611,20 +617,47 @@ GQL;
     if (empty($extensions['metatag'])) {
       $this->markTestSkipped("The GraphQL server does not enable the 'metatag' schema extension.");
     }
-    $id = 'node__' . $this->getNodeType();
-    $this->assertNotNull(\Drupal::entityTypeManager()->getStorage('metatag_defaults')->load($id), "The metatag defaults '$id' exist.");
 
-    $node = $this->createIcmsNode(['type' => $this->getNodeType()] + $this->getNodeValues());
+    $type = $this->getNodeType();
+    $node = $this->createIcmsNode(['type' => $type] + $this->getNodeValues());
+    $defaults = \Drupal::service('metatag.manager')->tagsFromEntityWithDefaults($node);
+    $this->assertNotEmpty($defaults['title'] ?? NULL, "The metatag defaults of '$type' set a title.");
+    $this->assertNotEmpty($defaults['canonical_url'] ?? NULL, "The metatag defaults of '$type' set a canonical URL.");
+
     $langcode = $node->language()->getId();
-    $route = $this->graphqlQuery(static::ROUTE_QUERY, ['path' => $this->getIcmsNodePath($node, $langcode)], $langcode)['route'] ?? NULL;
-    $this->assertSame('EntityCanonicalUrl', $route['__typename'] ?? NULL);
+    $path = $this->getIcmsNodePath($node, $langcode);
+    $route = $this->graphqlQuery(static::ROUTE_QUERY, ['path' => $path], $langcode)['route'] ?? NULL;
+    $this->assertSame('EntityCanonicalUrl', $route['__typename'] ?? NULL, "The path '$path' resolves to the node.");
     $tags = [];
     foreach ($route['metatags'] ?? [] as $tag) {
       $tags[$tag['id']] = array_column($tag['attributes'], 'value', 'key');
     }
-    $this->assertArrayHasKey('title', $tags, 'The node has a title meta tag.');
-    $this->assertStringContainsString($node->getTitle(), $tags['title']['content'] ?? '', 'The title meta tag contains the node title.');
+    $this->assertNotEmpty($tags['title']['content'] ?? NULL, 'The node has a title meta tag.');
+    if (is_string($defaults['title']) && str_contains($defaults['title'], '[node:title]')) {
+      $this->assertStringContainsString($node->getTitle(), $tags['title']['content'], 'The title meta tag contains the node title.');
+    }
     $this->assertArrayHasKey('canonical_url', $tags, 'The node has a canonical link.');
+    if ($defaults['canonical_url'] === '[node:url]') {
+      $this->assertSame($path, $this->getIcmsUrlPath((string) ($tags['canonical_url']['href'] ?? '')), "The canonical link points to the node's own path.");
+    }
+  }
+
+  /**
+   * The bundle's own metatag defaults, `node__icms_<bundle>`, are in place.
+   *
+   * They carry what is specific to the bundle, like the schema.org type;
+   * without them a node falls back to the content defaults. A project that
+   * removed them on purpose skips this test in its settings.
+   */
+  #[Group('icms_metatag')]
+  public function testBundleMetatagDefaultsExist(): void {
+    $this->requireContractItem('metatag_defaults');
+    if (!\Drupal::moduleHandler()->moduleExists('metatag')) {
+      $this->markTestSkipped('The metatag module is not installed on this site.');
+    }
+    $id = 'node__' . $this->getNodeType();
+    $defaults = \Drupal::entityTypeManager()->getStorage('metatag_defaults')->load($id);
+    $this->assertTrue((bool) $defaults?->status(), "The metatag defaults '$id' are missing or disabled: nodes of the bundle fall back to the content defaults and lose the tags the bundle ships (schema.org). Import them from the bundle recipe's config, or, if the project dropped them on purpose, skip " . static::class . "::testBundleMetatagDefaultsExist in \$settings['icms_test_suite'].");
   }
 
   /**
