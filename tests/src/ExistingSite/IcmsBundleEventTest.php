@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Iqual\IcmsTestSuite\Tests\ExistingSite;
 
+use Drupal\Core\ParamConverter\ParamNotConvertedException;
+use Drupal\Core\Routing\RouteObjectInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\node\NodeInterface;
 use Drupal\paragraphs\ParagraphInterface;
@@ -15,6 +18,8 @@ use Drupal\user\Entity\Role;
 use Drupal\user\RoleInterface;
 use Iqual\IcmsTestSuite\ExistingSite\IcmsBundleContractTestBase;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingExceptionInterface;
 
 /**
  * Contract of the event bundle: occurrences, listing, registrations, URLs.
@@ -364,15 +369,21 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
   /**
    * The registrations screen is only open to those who may see registrations.
    *
-   * The route checks the permission and that the node is an event. Checked
-   * through the access manager, so neither a project's own controller nor a
-   * login redirect for denied requests (r4032login) changes the outcome. The
-   * visitor without the permission is anonymous: which roles hold it is the
-   * project's decision.
+   * The routes check the permission and that the node is an event. A project
+   * route on the same path can win over the product's (on equal fit the router
+   * takes the first by name), so the access is checked on the route the router
+   * matches for each path, not on the product's: a shadowing route still has
+   * to deny anonymous visitors and nodes that are not events (the latter for a
+   * user with every permission, as its own requirements are the project's).
+   * Checked through the access manager, so neither a project's own controller
+   * nor a login redirect for denied requests (r4032login) changes the outcome.
+   * The visitor without the permission is anonymous: which roles hold it is
+   * the project's decision.
    */
   public function testRegistrationsRouteIsGuardedByPermission(): void {
-    $routes = ['icms_bundle_event_logic.registrations', 'icms_bundle_event_logic.registrations_export'];
-    $missing = array_diff($routes, array_keys(\Drupal::service('router.route_provider')->getRoutesByNames($routes)));
+    $names = ['icms_bundle_event_logic.registrations', 'icms_bundle_event_logic.registrations_export'];
+    $routes = \Drupal::service('router.route_provider')->getRoutesByNames($names);
+    $missing = array_diff($names, array_keys($routes));
     if ($missing) {
       $this->markTestSkipped('The project removed or renamed the registrations routes (' . implode(', ', $missing) . '). If it guards its own registrations screen, cover that in a project test.');
     }
@@ -381,15 +392,49 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
     }
     [$event] = $this->createEvent(1);
     $page = $this->createIcmsNode();
-    $accessManager = \Drupal::service('access_manager');
 
     $allowed = $this->createUser(['view event registrations']);
-    $denied = new AnonymousUserSession();
-    foreach ($routes as $route) {
-      $this->assertTrue($accessManager->checkNamedRoute($route, ['node' => $event->id()], $allowed), "A user with the permission may open '$route'. If the project guards the route differently on purpose, skip " . static::class . "::testRegistrationsRouteIsGuardedByPermission in \$settings['icms_test_suite'].");
-      $this->assertFalse($accessManager->checkNamedRoute($route, ['node' => $event->id()], $denied), "A visitor without the permission may not open '$route'.");
-      $this->assertFalse($accessManager->checkNamedRoute($route, ['node' => $page->id()], $allowed), "'$route' is not available for nodes that are not events.");
+    $everything = $this->createUser(array_keys(\Drupal::service('user.permissions')->getPermissions()));
+    $anonymous = new AnonymousUserSession();
+    foreach ($routes as $name => $route) {
+      $event_path = str_replace('{node}', (string) $event->id(), $route->getPath());
+      $page_path = str_replace('{node}', (string) $page->id(), $route->getPath());
+      [$event_route, $event_access] = $this->matchRegistrationsPath($event_path, $name);
+      [$page_route, $page_access] = $this->matchRegistrationsPath($page_path, $name);
+      $served_by = static fn (string $matched): string => $matched === $name
+        ? "'$name'"
+        : "the project's route '$matched', which shadows '$name' on this path. Give '$matched' the access requirements of '$name' (the 'view event registrations' permission, events only) or remove it";
+
+      if ($event_route === $name) {
+        $this->assertTrue($event_access($allowed), "A user with the permission may open '$event_path' ('$name'). If the project guards the route differently on purpose, skip " . static::class . "::testRegistrationsRouteIsGuardedByPermission in \$settings['icms_test_suite'].");
+      }
+      $this->assertFalse($event_access($anonymous), "A visitor without the permission may open the registrations '$event_path', served by " . $served_by($event_route) . '.');
+      $this->assertFalse($page_access($everything), "The registrations '$page_path' open for a node that is not an event, served by " . $served_by($page_route) . '.');
     }
+  }
+
+  /**
+   * Matches a path like the router does and returns its route and access.
+   *
+   * @param string $path
+   *   The path, without language prefix.
+   * @param string $product_route
+   *   The product route the path is from, for the failure message.
+   *
+   * @return array{0: string, 1: \Closure(\Drupal\Core\Session\AccountInterface): bool}
+   *   The name of the matched route and a callable checking an account's
+   *   access to the matched request.
+   */
+  protected function matchRegistrationsPath(string $path, string $product_route): array {
+    $request = Request::create($path);
+    try {
+      $request->attributes->add(\Drupal::service('router.no_access_checks')->matchRequest($request));
+    }
+    catch (RoutingExceptionInterface | ParamNotConvertedException $e) {
+      $this->fail("The path '$path' of '$product_route' matches no route: " . $e->getMessage());
+    }
+    $access = static fn (AccountInterface $account): bool => \Drupal::service('access_manager')->checkRequest($request, $account);
+    return [(string) $request->attributes->get(RouteObjectInterface::ROUTE_NAME), $access];
   }
 
   /**
