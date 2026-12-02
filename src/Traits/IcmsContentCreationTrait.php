@@ -86,11 +86,39 @@ trait IcmsContentCreationTrait {
     foreach (array_diff($this->getSiteLangcodes(), [$node->language()->getId()]) as $langcode) {
       // Saved through the translation object: pathauto generates the alias of
       // the translation a save is called on, like the translation form does.
-      $node->addTranslation($langcode, [
-        'title' => $this->getUniqueIcmsTitle($langcode),
-      ] + $this->getIcmsContentDefaults('node', $type))->save();
+      $this->addIcmsTranslation($node, $langcode, ['title' => $this->getUniqueIcmsTitle($langcode)])->save();
     }
     return $node;
+  }
+
+  /**
+   * Adds a translation the way the translation form does; does not save it.
+   *
+   * Content translation keeps the language a translation was made from in
+   * `content_translation_source`. Left at its default `und`, saving the
+   * translation fails where a translatable field synchronizes columns
+   * (`translation_sync`) and has a value, e.g. from a default value: the
+   * synchronizer loads the `und` translation ("Invalid translation language
+   * (und)"). The source is the entity's original language. The project's
+   * settings defaults are set on the translation as well.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity to translate.
+   * @param string $langcode
+   *   The language of the translation.
+   * @param array $values
+   *   Field values of the translation.
+   */
+  protected function addIcmsTranslation(ContentEntityInterface $entity, string $langcode, array $values = []): ContentEntityInterface {
+    $source = $entity->getUntranslated()->language()->getId();
+    $translation = $entity->addTranslation($langcode, $values + $this->getIcmsContentDefaults($entity->getEntityTypeId(), $entity->bundle()));
+    if (\Drupal::moduleHandler()->moduleExists('content_translation')) {
+      $manager = \Drupal::service('content_translation.manager');
+      if ($manager->isEnabled($entity->getEntityTypeId(), $entity->bundle())) {
+        $manager->getTranslationMetadata($translation)->setSource($source);
+      }
+    }
+    return $translation;
   }
 
   /**

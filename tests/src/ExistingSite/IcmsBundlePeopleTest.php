@@ -229,7 +229,7 @@ GQL, ['uuid' => $paragraph->uuid()]);
     $labels = [$default => $term->label()];
     foreach (array_diff($this->getSiteLangcodes(), [$default]) as $langcode) {
       $labels[$langcode] = "Job $langcode " . $this->randomMachineName(6);
-      $term->addTranslation($langcode, ['name' => $labels[$langcode]]);
+      $this->addIcmsTranslation($term, $langcode, ['name' => $labels[$langcode]]);
     }
     $term->save();
 

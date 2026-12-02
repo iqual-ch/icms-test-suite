@@ -443,7 +443,7 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
       return $event;
     }
     foreach (array_diff($this->getSiteLangcodes(), [$event->language()->getId()]) as $langcode) {
-      $event->addTranslation($langcode, ['title' => $this->getUniqueIcmsTitle($langcode)] + $this->getIcmsContentDefaults('node', 'icms_event'))->save();
+      $this->addIcmsTranslation($event, $langcode, ['title' => $this->getUniqueIcmsTitle($langcode)])->save();
     }
     return $event;
   }

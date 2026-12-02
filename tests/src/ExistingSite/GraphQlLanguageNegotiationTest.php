@@ -36,7 +36,7 @@ class GraphQlLanguageNegotiationTest extends IcmsExistingSiteBase {
     if ($translatable) {
       foreach (array_diff($langcodes, [$default]) as $langcode) {
         $titles[$langcode] = 'ICMS language contract ' . $langcode . ' ' . $this->randomMachineName();
-        $node->addTranslation($langcode, ['title' => $titles[$langcode]] + $this->getIcmsContentDefaults('node', 'icms_page'));
+        $this->addIcmsTranslation($node, $langcode, ['title' => $titles[$langcode]]);
       }
       $node->save();
     }

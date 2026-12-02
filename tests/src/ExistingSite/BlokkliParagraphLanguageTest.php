@@ -93,7 +93,7 @@ class BlokkliParagraphLanguageTest extends IcmsExistingSiteBase {
       $this->hostField => [$paragraph],
     ]);
 
-    $host->addTranslation($translation, ['title' => $this->getRandomGenerator()->sentences(3)])->save();
+    $this->addIcmsTranslation($host, $translation, ['title' => $this->getRandomGenerator()->sentences(3)])->save();
 
     $storage = \Drupal::entityTypeManager()->getStorage('paragraph');
     $storage->resetCache([$paragraph->id()]);

@@ -154,7 +154,7 @@ GQL;
       'field_icms_teaser_text' => "Teaser of $token",
     ]);
     foreach ($langcodes as $langcode) {
-      $node->addTranslation($langcode, ['title' => "Search $token $langcode"])->save();
+      $this->addIcmsTranslation($node, $langcode, ['title' => "Search $token $langcode"])->save();
     }
     return $node;
   }
