@@ -8,7 +8,7 @@ use Iqual\IcmsTestSuite\ExistingSite\IcmsSimpleContentBundleTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Contract of the news bundle: the shared content-bundle contract and the fields of its fragments.
+ * Contract of the news bundle: the shared contract and its node fragment.
  *
  * Skipped where icms_bundle_news_logic is not installed.
  */

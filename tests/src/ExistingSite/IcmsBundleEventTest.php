@@ -17,7 +17,7 @@ use Iqual\IcmsTestSuite\ExistingSite\IcmsBundleContractTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Contract of the event bundle: occurrences, listing index, registrations, URLs.
+ * Contract of the event bundle: occurrences, listing, registrations, URLs.
  *
  * Skipped where icms_bundle_event_logic is not installed.
  */

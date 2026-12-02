@@ -8,7 +8,7 @@ use Iqual\IcmsTestSuite\ExistingSite\IcmsSimpleContentBundleTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Contract of the pressrelease bundle: the shared content-bundle contract and the fields of its fragments.
+ * Contract of the pressrelease bundle: shared contract and node fragment.
  *
  * Skipped where icms_bundle_pressrelease_logic is not installed.
  */

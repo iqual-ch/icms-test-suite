@@ -51,7 +51,7 @@ class IcmsBundleLocationTest extends IcmsBundleContractTestBase {
   }
 
   /**
-   * Address, coordinates, contact data and opening hours have the GraphQL shape.
+   * Address, coordinates, contact data and opening hours are exposed.
    *
    * The map, the teaser and the location page read these fields; the checks
    * are on presence and type, not on how a project formats them.

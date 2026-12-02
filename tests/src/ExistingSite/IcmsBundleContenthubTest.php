@@ -8,7 +8,7 @@ use Iqual\IcmsTestSuite\ExistingSite\IcmsSimpleContentBundleTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Contract of the contenthub bundle: the shared content-bundle contract and its reading duration.
+ * Contract of the contenthub bundle: the shared contract and reading duration.
  *
  * Skipped where icms_bundle_contenthub_logic is not installed. The bundle is
  * the news node type plus one field, the reading duration, that the teaser
