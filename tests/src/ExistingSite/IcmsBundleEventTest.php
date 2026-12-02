@@ -65,6 +65,7 @@ class IcmsBundleEventTest extends IcmsBundleContractTestBase {
    */
   protected function getContractOptOuts(): array {
     $opt_outs = [
+      'listing_query' => 'The events listing queries events_listing (one item per occurrence), not the node indexes the generic listing finds; testEventsListingSearchReturnsResultsAndTopicFacet() covers its round trip.',
       'listing_sort' => 'The events listing sorts the occurrences of events_listing by start date; testEventsListingSearchReturnsResultsAndTopicFacet() covers it.',
       'listing_exclusion' => 'The events listing keeps the page it sits on (exclude-current-node is off).',
     ];

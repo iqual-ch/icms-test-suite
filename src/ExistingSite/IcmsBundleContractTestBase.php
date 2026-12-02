@@ -38,8 +38,9 @@ use PHPUnit\Framework\Attributes\Group;
  * }
  * @endcode
  *
- * The items: `listing`, `listing_sort`, `listing_exclusion`, `pathauto`,
- * `teaser`, `metatag`, `metatag_defaults`, `translation` and `moderation`.
+ * The items: `listing`, `listing_query`, `listing_sort`, `listing_exclusion`,
+ * `pathauto`, `teaser`, `metatag`, `metatag_defaults`, `translation` and
+ * `moderation`.
  * The opt-outs are the product's: a project that deviates skips the test
  * through `$settings['icms_test_suite']` (see IcmsSkipTrait). A bundle with a
  * different contract overrides the hooks instead: getNodeValues(),
@@ -149,8 +150,11 @@ GQL;
   /**
    * The shared items this bundle does not take part in, with the reason.
    *
-   * Keys: `listing`, `listing_sort`, `listing_exclusion`, `pathauto`,
-   * `teaser`, `metatag`, `metatag_defaults`, `translation`, `moderation`.
+   * Keys: `listing`, `listing_query`, `listing_sort`, `listing_exclusion`,
+   * `pathauto`, `teaser`, `metatag`, `metatag_defaults`, `translation`,
+   * `moderation`. `listing` opts out of every listing test, `listing_query` of
+   * the generic listing round trip only (a bundle whose listing queries an
+   * index of its own).
    * A listed item is skipped with its reason, so the CI log documents the
    * deviation.
    *
@@ -332,6 +336,7 @@ GQL;
   #[Group('icms_search')]
   public function testListingFindsTheNodeAndOffersItsTopic(): void {
     $this->requireContractItem('listing');
+    $this->requireContractItem('listing_query');
     $indexes = $this->requireListingIndexes();
     $langcode = $this->getDefaultLangcode();
     $term = $this->createTopicTerm($langcode);
