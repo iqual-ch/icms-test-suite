@@ -329,9 +329,10 @@ GQL;
    * A node of the bundle is found by the listing query, with its topic facet.
    *
    * The `Blokkli/<Bundle>` listing component queries a search index with the
-   * node type as a filter and the topics as facet. Every enabled index that
-   * covers the bundle is queried the way the frontend does; the node is
-   * indexed here (never a site-wide reindex) and found by a unique title token.
+   * node type as a filter and the topics as facet (FacetedListing requests the
+   * `topics` facet by default). Every enabled index that covers the bundle is
+   * queried the way the frontend does; the node is indexed here (never a
+   * site-wide reindex) and found by a unique title token.
    */
   #[Group('icms_search')]
   public function testListingFindsTheNodeAndOffersItsTopic(): void {
@@ -340,29 +341,34 @@ GQL;
     $indexes = $this->requireListingIndexes();
     $langcode = $this->getDefaultLangcode();
     $term = $this->createTopicTerm($langcode);
+    if (!$term) {
+      $this->skipDeviation("The node type '" . $this->getNodeType() . "' has no field_icms_topics referencing a vocabulary on this site, so its listing offers no topic facet. Restore the field from the bundle recipe, or override the listing's facets in the project's frontend.");
+    }
+    $without_topics = array_keys(array_filter($indexes, static fn (IndexInterface $index): bool => !array_key_exists('topics', $index->getFields())));
+    if ($without_topics) {
+      $this->skipDeviation("The index '" . implode("', '", $without_topics) . "' the listing of '" . $this->getNodeType() . "' queries has no 'topics' field, which FacetedListing requests as facet. Add it (content_search ships it), or override the listing's facets in the project's frontend.");
+    }
     $token = 'listingtrip' . bin2hex(random_bytes(6));
     $node = $this->createIcmsNode([
       'type' => $this->getNodeType(),
       'title' => "Listing $token",
       'langcode' => $langcode,
-    ] + ($term ? ['field_icms_topics' => [$term]] : []) + $this->getNodeValues());
+      'field_icms_topics' => [$term],
+    ] + $this->getNodeValues());
 
     foreach ($indexes as $index) {
       $this->indexNodes($index, [$node]);
       $conditions = [['field' => 'type', 'value' => [$this->getNodeType()]]];
-      $facets = $term && array_key_exists('topics', $index->getFields()) ? ['topics'] : [];
-      $result = $this->queryListing($index->id(), $token, $langcode, $conditions, $facets ? ['facets' => $facets] : []);
+      $result = $this->queryListing($index->id(), $token, $langcode, $conditions, ['facets' => ['topics']]);
 
       $this->assertContains($node->uuid(), array_column($result['results'] ?? [], 'uuid'), "The listing query on '{$index->id()}' returns the " . $this->getNodeType() . ' node.');
-      if ($facets) {
-        $topics = [];
-        foreach ($result['facets'] ?? [] as $facet) {
-          if ($facet['field'] === 'topics') {
-            $topics[] = (string) ($facet['filter']['id'] ?? '');
-          }
+      $topics = [];
+      foreach ($result['facets'] ?? [] as $facet) {
+        if ($facet['field'] === 'topics') {
+          $topics[] = (string) ($facet['filter']['id'] ?? '');
         }
-        $this->assertContains((string) $term->id(), $topics, "The topics facet of '{$index->id()}' offers the topic of the node.");
       }
+      $this->assertContains((string) $term->id(), $topics, "The topics facet of '{$index->id()}' offers the topic of the node.");
     }
   }
 
@@ -652,8 +658,10 @@ GQL;
   /**
    * The bundle's own metatag defaults, `node__icms_<bundle>`, are in place.
    *
-   * They carry what is specific to the bundle, like the schema.org type;
-   * without them a node falls back to the content defaults. A project that
+   * They carry what is specific to the bundle, the schema.org structured data;
+   * without them a node falls back to the content defaults. Asserted is a
+   * schema.org type tag (`schema_<type>_type`, like `schema_article_type`)
+   * with a value, whichever type and value a project chose. A project that
    * removed them on purpose skips this test in its settings.
    */
   #[Group('icms_metatag')]
@@ -664,7 +672,10 @@ GQL;
     }
     $id = 'node__' . $this->getNodeType();
     $defaults = \Drupal::entityTypeManager()->getStorage('metatag_defaults')->load($id);
-    $this->assertTrue((bool) $defaults?->status(), "The metatag defaults '$id' are missing or disabled: nodes of the bundle fall back to the content defaults and lose the tags the bundle ships (schema.org). Import them from the bundle recipe's config, or, if the project dropped them on purpose, skip " . static::class . "::testBundleMetatagDefaultsExist in \$settings['icms_test_suite'].");
+    $skip = "Import them from the bundle recipe's config, or, if the project dropped them on purpose, skip " . static::class . "::testBundleMetatagDefaultsExist in \$settings['icms_test_suite'].";
+    $this->assertTrue((bool) $defaults?->status(), "The metatag defaults '$id' are missing or disabled: nodes of the bundle fall back to the content defaults and lose the tags the bundle ships (schema.org). $skip");
+    $types = array_filter($defaults->get('tags') ?? [], static fn ($value, string $tag): bool => preg_match('/^schema_\w+_type$/', $tag) && $value !== '' && $value !== NULL, ARRAY_FILTER_USE_BOTH);
+    $this->assertNotEmpty($types, "The metatag defaults '$id' set no schema.org type (a schema_<type>_type tag), so nodes of the bundle carry no structured data. $skip");
   }
 
   /**
