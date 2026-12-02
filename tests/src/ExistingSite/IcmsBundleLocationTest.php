@@ -8,7 +8,7 @@ use Iqual\IcmsTestSuite\ExistingSite\IcmsBundleContractTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Contract of the location bundle: node type, listing paragraph, GraphQL exposure.
+ * Contract of the location bundle: structured fields exposed through GraphQL.
  *
  * Skipped where icms_bundle_location_logic is not installed.
  */
@@ -33,6 +33,121 @@ class IcmsBundleLocationTest extends IcmsBundleContractTestBase {
       ],
       'field_icms_coordinates' => ['lat' => 47.3769, 'lng' => 8.5417],
     ];
+  }
+
+  /**
+   * The structured fields of a location, as an editor fills them.
+   */
+  protected function getStructuredValues(): array {
+    return $this->getNodeValues() + [
+      'field_icms_email' => 'info@example.com',
+      'field_icms_phone' => '+41 44 123 45 67',
+      'field_icms_opening_hours' => [
+        ['day' => 1, 'starthours' => 900, 'endhours' => 1200, 'comment' => ''],
+        ['day' => 1, 'starthours' => 1300, 'endhours' => 1700, 'comment' => ''],
+        ['day' => 6, 'starthours' => 1000, 'endhours' => 1400, 'comment' => 'Saturday'],
+      ],
+    ];
+  }
+
+  /**
+   * Address, coordinates, contact data and opening hours have the GraphQL shape.
+   *
+   * The map, the teaser and the location page read these fields; the checks
+   * are on presence and type, not on how a project formats them.
+   */
+  public function testStructuredFieldsAreExposed(): void {
+    $node = $this->createIcmsNode(['type' => 'icms_location'] + $this->getStructuredValues());
+
+    $data = $this->graphqlQuery(<<<'GQL'
+query location($uuid: String!) {
+  entityByUuid(entityType: NODE, uuid: $uuid) {
+    ... on NodeIcmsLocation {
+      fieldIcmsAddress { countryCode addressLine1 postalCode locality }
+      coordinates: fieldIcmsCoordinates { lat lng }
+      fieldIcmsEmail
+      fieldIcmsPhone
+      fieldIcmsOpeningHours { day starthours endhours comment }
+    }
+  }
+}
+GQL, ['uuid' => $node->uuid()]);
+
+    $location = $data['entityByUuid'] ?? [];
+    $this->assertSame('CH', $location['fieldIcmsAddress']['countryCode'] ?? NULL, 'The address has its country code.');
+    $this->assertSame('Bahnhofstrasse 1', $location['fieldIcmsAddress']['addressLine1'] ?? NULL);
+    $this->assertSame('8001', $location['fieldIcmsAddress']['postalCode'] ?? NULL);
+    $this->assertSame('Zürich', $location['fieldIcmsAddress']['locality'] ?? NULL);
+
+    $this->assertIsFloat($location['coordinates']['lat'] ?? NULL, 'The latitude is a number.');
+    $this->assertIsFloat($location['coordinates']['lng'] ?? NULL, 'The longitude is a number.');
+    $this->assertEqualsWithDelta(47.3769, $location['coordinates']['lat'], 0.0001);
+    $this->assertEqualsWithDelta(8.5417, $location['coordinates']['lng'], 0.0001);
+
+    $this->assertSame('info@example.com', $location['fieldIcmsEmail'] ?? NULL);
+    $this->assertNotEmpty($location['fieldIcmsPhone'] ?? NULL, 'The phone number is exposed.');
+
+    $hours = $location['fieldIcmsOpeningHours'] ?? [];
+    $this->assertCount(3, $hours, 'Every opening hours item is exposed.');
+    foreach ($hours as $item) {
+      $this->assertIsInt($item['day']);
+      $this->assertIsInt($item['starthours']);
+      $this->assertIsInt($item['endhours']);
+    }
+    $this->assertSame([1, 1, 6], array_column($hours, 'day'));
+    $this->assertSame([900, 1300, 1000], array_column($hours, 'starthours'));
+    $this->assertSame([1200, 1700, 1400], array_column($hours, 'endhours'));
+  }
+
+  /**
+   * A location without optional contact data and opening hours still resolves.
+   *
+   * Only address and coordinates are required; the page and the map must cope
+   * with the rest being empty (opening hours come with default values).
+   */
+  public function testOptionalFieldsMayBeEmpty(): void {
+    $node = $this->createIcmsNode(['type' => 'icms_location'] + $this->getNodeValues());
+    $data = $this->graphqlQuery('query l($uuid: String!) { entityByUuid(entityType: NODE, uuid: $uuid) { ... on NodeIcmsLocation { fieldIcmsEmail fieldIcmsPhone fieldIcmsOpeningHours { day } } } }', ['uuid' => $node->uuid()]);
+    $this->assertArrayHasKey('entityByUuid', $data);
+    $this->assertEmpty($data['entityByUuid']['fieldIcmsEmail'] ?? NULL);
+    // The field ships default opening hours, so the list is not empty.
+    foreach ($data['entityByUuid']['fieldIcmsOpeningHours'] ?? [] as $item) {
+      $this->assertIsInt($item['day']);
+    }
+  }
+
+  /**
+   * Address and coordinates are shared by all translations of a location.
+   *
+   * The fields are not translatable by design: a translation shows the same
+   * place, only title and texts differ. Checked on what the frontend gets under
+   * each language prefix; skipped where a project removed a field or made it
+   * translatable.
+   */
+  public function testAddressAndCoordinatesAreSharedAcrossTranslations(): void {
+    $definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', 'icms_location');
+    foreach (['field_icms_address', 'field_icms_coordinates'] as $field) {
+      if (!isset($definitions[$field]) || $definitions[$field]->isTranslatable()) {
+        $this->markTestSkipped("$field is removed or translatable on this site; the shared-address contract does not apply.");
+      }
+    }
+    $extensions = $this->getGraphqlServer()->get('schema_configuration')['core_composable']['extensions'] ?? [];
+    if (empty($extensions['routing'])) {
+      $this->markTestSkipped("The GraphQL server does not enable the 'routing' schema extension.");
+    }
+
+    $node = $this->createIcmsNodeWithTranslations(['type' => 'icms_location'] + $this->getNodeValues());
+    $langcodes = $this->getIcmsNodeLangcodes($node);
+    if (count($langcodes) < 2) {
+      $this->markTestSkipped('Locations are not translatable on this site.');
+    }
+    foreach ($langcodes as $langcode) {
+      $route = $this->graphqlQuery('query route($path: String!) { route(path: $path) { ... on EntityUrl { entity { ... on NodeIcmsLocation { label langcode fieldIcmsAddress { locality } coordinates: fieldIcmsCoordinates { lat } } } } } }', ['path' => $this->getIcmsNodePath($node, $langcode)], $langcode)['route'] ?? NULL;
+      $entity = $route['entity'] ?? [];
+      $this->assertSame($node->getTranslation($langcode)->label(), $entity['label'] ?? NULL, "The '$langcode' translation is served with its own title.");
+      $this->assertSame('Zürich', $entity['fieldIcmsAddress']['locality'] ?? NULL, "The '$langcode' translation has the shared address.");
+      $this->assertEqualsWithDelta(47.3769, $entity['coordinates']['lat'] ?? NULL, 0.0001);
+    }
   }
 
 }
