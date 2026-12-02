@@ -259,7 +259,7 @@ GQL;
     }
     $indexes = $this->getBundleListingIndexes();
     if (!$indexes) {
-      $this->markTestSkipped("No enabled search index covers '" . $this->getNodeType() . "' with a type field on this site.");
+      $this->markTestSkipped("No enabled search index covers '" . $this->getNodeType() . "' with a 'type' field on this site, so the bundle's listing finds nothing. Add the node type and the 'type' field to the index the listing queries (content_search ships both) if that is not intended.");
     }
     return $indexes;
   }
@@ -418,7 +418,7 @@ GQL;
     $definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions('node', $this->getNodeType());
     $has_weight = isset($definitions['field_icms_weight']);
     if (in_array('weight', array_column($sort, 'field'), TRUE) && !$has_weight) {
-      $this->markTestSkipped("The node type '" . $this->getNodeType() . "' has no field_icms_weight to sort on.");
+      $this->markTestSkipped("The node type '" . $this->getNodeType() . "' has no field_icms_weight, which its listing sorts by first. Restore the field from the bundle recipe if it was removed by mistake.");
     }
 
     $token = 'listingtrip' . bin2hex(random_bytes(6));
@@ -464,7 +464,7 @@ GQL;
       $this->assertSame($expected, array_column($result['results'] ?? [], 'uuid'), "The listing on '{$index->id()}' returns the nodes sorted by " . json_encode($sort) . '.');
       return;
     }
-    $this->markTestSkipped('No index covering the bundle has all sort fields (' . implode(', ', array_column($sort, 'field')) . ').');
+    $this->markTestSkipped('No index covering the bundle has all fields the listing sorts by (' . implode(', ', array_column($sort, 'field')) . '), so the sorted listing query fails there. Add them to the index the listing queries.');
   }
 
   /**
@@ -520,7 +520,7 @@ GQL;
       $this->markTestSkipped('Pathauto is not installed on this site.');
     }
     if (!$this->getBundlePathautoPatterns()) {
-      $this->markTestSkipped("No pathauto pattern is defined for '" . $this->getNodeType() . "' on this site.");
+      $this->markTestSkipped("No pathauto pattern is defined for '" . $this->getNodeType() . "' on this site, so its nodes are served under /node/{nid}. Add a pattern (the bundle recipe ships one) if that is not intended.");
     }
     $this->requireRoutingExtension();
 
@@ -595,7 +595,7 @@ GQL;
     }
     $this->assertSame([], $missing, "The GraphQL type '$type' does not expose fields of its $what.");
     if ($removed) {
-      $this->markTestSkipped("This site's '" . $this->getNodeType() . "' has no Drupal field for " . implode(', ', $removed) . "; the $what of the frontend queries it.");
+      $this->markTestSkipped("This site's '" . $this->getNodeType() . "' has no Drupal field for " . implode(', ', $removed) . "; the $what of the frontend queries it. Override that fragment in the project's frontend, or restore the field.");
     }
   }
 
@@ -683,7 +683,7 @@ GQL;
       $this->markTestSkipped("The node type '$type' is not translatable on this site.");
     }
     if (!$this->getBundlePathautoPatterns()) {
-      $this->markTestSkipped("No pathauto pattern is defined for '$type'; the translations are not served under an alias.");
+      $this->markTestSkipped("No pathauto pattern is defined for '$type', so its translations are not served under an alias. Add a pattern (the bundle recipe ships one) if that is not intended.");
     }
     $this->requireRoutingExtension();
 

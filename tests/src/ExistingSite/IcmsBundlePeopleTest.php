@@ -153,7 +153,7 @@ GQL;
     $listed_only = $this->createPerson(['field_icms_listed_only' => TRUE]);
 
     if (!$entries($normal)) {
-      $this->markTestSkipped("People are not indexed in the '{$sitemap->id()}' sitemap variant.");
+      $this->markTestSkipped("People are not indexed in the '{$sitemap->id()}' sitemap variant, so there is no listed-only person to keep out. Index icms_people in the sitemap if that is not intended.");
     }
     $this->assertNotEmpty($entries($normal), 'A normal person is listed in the sitemap.');
     $this->assertSame([], $entries($listed_only), 'A "listed only" person is not listed in the sitemap.');
@@ -263,7 +263,7 @@ GQL, ['uuid' => $person->uuid()], $langcode);
   public function testListingSortsAlphabeticallyAndByWeight(): void {
     $indexes = array_filter($this->requireListingIndexes(), static fn ($index) => array_key_exists('lastname', $index->getFields()) && array_key_exists('weight', $index->getFields()));
     if (!$indexes) {
-      $this->markTestSkipped('No index covering people has the lastname and weight fields.');
+      $this->markTestSkipped('No index covering people has the lastname and weight fields, so the alphabetical and weight sorting of the people listing fails. Add both to the index the listing queries (the people recipe adds them to content_search).');
     }
     $langcode = $this->getDefaultLangcode();
     $token = 'sortingtrip' . bin2hex(random_bytes(6));

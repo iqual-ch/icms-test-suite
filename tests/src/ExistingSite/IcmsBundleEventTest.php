@@ -157,7 +157,7 @@ class IcmsBundleEventTest extends IcmsBundleContractTestBase {
   protected function getEventsListingIndex(): IndexInterface {
     $index = \Drupal::entityTypeManager()->getStorage('search_api_index')->load('events_listing');
     if ($index === NULL || !$index->status()) {
-      $this->markTestSkipped('This site has no enabled events_listing index.');
+      $this->markTestSkipped('This site has no enabled events_listing index, which the events listing and calendar query. Enable it (the event bundle ships it) if that is not intended.');
     }
     return $index;
   }
@@ -411,7 +411,7 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
     }
     $prefixes = $this->getEventAliasPrefixes();
     if (!$prefixes) {
-      $this->markTestSkipped('This site has no pathauto pattern for events.');
+      $this->markTestSkipped('This site has no pathauto pattern for events, so they are served under /node/{nid}. Add a pattern (the event bundle ships one per language) if that is not intended.');
     }
 
     [$source] = $this->createEvent(1, NULL, ['langcode' => $this->getDefaultLangcode(), 'title' => $this->getUniqueIcmsTitle($this->getDefaultLangcode())]);

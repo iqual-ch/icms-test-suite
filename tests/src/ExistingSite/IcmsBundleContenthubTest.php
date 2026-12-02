@@ -88,7 +88,7 @@ GQL;
     }
     $this->requireLanguagePathPrefixes();
     if (!$node->getFieldDefinition('field_icms_contenthub_duration')->isTranslatable()) {
-      $this->markTestSkipped('This site made the duration field untranslatable.');
+      $this->markTestSkipped('This site made the duration field untranslatable, so every translation shows the same duration and there is nothing per language to check.');
     }
     foreach ($langcodes as $langcode) {
       $node->getTranslation($langcode)->set('field_icms_contenthub_duration', "Duration $langcode");

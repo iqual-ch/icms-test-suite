@@ -270,7 +270,7 @@ GQL;
     $index = $this->requireContentSearchIndex();
     $token = 'searchpage' . bin2hex(random_bytes(6));
     if (!array_key_exists('title_sort', $index->getFields())) {
-      $this->markTestSkipped('The content_search index has no title_sort field to sort on.');
+      $this->markTestSkipped('The content_search index has no title_sort field, which the test sorts by for a stable order. Add title_sort (content_search ships it) to run the test.');
     }
     $default = $this->getDefaultLangcode();
     $pages = [
