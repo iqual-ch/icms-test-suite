@@ -685,18 +685,21 @@ GQL;
    *
    * Presence of a workflow only — a project may use its own — and its
    * behaviour through the editorial states. The scheduler fields are asserted
-   * where the node type has the scheduler enabled.
+   * where the node type has the scheduler enabled. A project that lets
+   * anonymous visitors view unpublished content skips the group
+   * `icms_moderation`, like EditorialModerationTest does for pages.
    */
+  #[Group('icms_moderation')]
   public function testModerationHidesDraftsAndPublishes(): void {
     $this->requireContractItem('moderation');
     $type = $this->getNodeType();
     if (!$this->isIcmsBundleModerated('node', $type)) {
-      $this->markTestSkipped("The node type '$type' is not under content moderation on this site.");
+      $this->markTestSkipped("The node type '$type' is not under content moderation on this site: there is no draft workflow to check. Add '$type' to a workflow if that is not intended.");
     }
     $workflow = \Drupal::service('content_moderation.moderation_information')->getWorkflowForEntityTypeAndBundle('node', $type);
     foreach (['draft', 'published'] as $state) {
       if (!$workflow->getTypePlugin()->hasState($state)) {
-        $this->markTestSkipped("The workflow '{$workflow->id()}' of '$type' has no '$state' state.");
+        $this->markTestSkipped("The workflow '{$workflow->id()}' of '$type' has no '$state' state; the test knows the shipped editorial states only. Cover the project's own workflow in a project test.");
       }
     }
 

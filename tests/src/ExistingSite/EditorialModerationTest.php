@@ -66,8 +66,11 @@ GQL;
    * Two pages start as drafts; one is published through its moderation state.
    * In-process, as a visitor, both are hidden before and only the published
    * one is returned after. A single request with the frontend's token then
-   * confirms the same through the real endpoint.
+   * confirms the same through the real endpoint. A project that lets
+   * anonymous visitors view unpublished content skips the group
+   * `icms_moderation`, which covers the same check of every bundle.
    */
+  #[Group('icms_moderation')]
   public function testDraftPageIsHiddenUntilPublished(): void {
     $states = $this->getModerationStates();
     $draft = $this->createIcmsNode(['status' => FALSE, 'moderation_state' => $states['unpublished']]);
