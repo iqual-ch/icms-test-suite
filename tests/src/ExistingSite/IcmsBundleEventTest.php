@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Iqual\IcmsTestSuite\Tests\ExistingSite;
 
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\node\NodeInterface;
 use Drupal\paragraphs\ParagraphInterface;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Utility\Utility;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\TermInterface;
+use Drupal\user\Entity\Role;
+use Drupal\user\RoleInterface;
 use Drupal\views\Entity\View;
 use Iqual\IcmsTestSuite\ExistingSite\IcmsBundleContractTestBase;
 use PHPUnit\Framework\Attributes\Group;
@@ -45,19 +48,27 @@ class IcmsBundleEventTest extends IcmsBundleContractTestBase {
   /**
    * {@inheritdoc}
    *
+   * The events listing is not the generic one: it queries `events_listing`
+   * (one item per occurrence) sorted by start date and keeps the page it sits
+   * on, see the events listing tests below.
+   *
    * The event bundle ships no `node__icms_event` metatag defaults, unlike the
    * other content bundles, so events get no Schema.org structured data
    * (product defect ICMS-937). Events still get title and canonical from the
-   * content defaults, which testMetatagsResolveForTheNode() asserts. The
+   * content defaults, which testMetatagsResolveForTheNode() asserts. That
    * opt-out applies only while the defaults are missing, so shipping them (or
    * a project adding its own) turns the test on by itself.
    */
   protected function getContractOptOuts(): array {
+    $opt_outs = [
+      'listing_sort' => 'The events listing sorts the occurrences of events_listing by start date; testEventsListingSearchReturnsResultsAndTopicFacet() covers it.',
+      'listing_exclusion' => 'The events listing keeps the page it sits on (exclude-current-node is off).',
+    ];
     $defaults = \Drupal::moduleHandler()->moduleExists('metatag') ? \Drupal::entityTypeManager()->getStorage('metatag_defaults')->load('node__icms_event') : NULL;
-    if ($defaults !== NULL) {
-      return [];
+    if ($defaults === NULL) {
+      $opt_outs['metatag_defaults'] = 'Known product defect ICMS-937: the event bundle ships no node__icms_event metatag defaults, so events have no Schema.org structured data. Nothing to do in the project; the test runs again once the bundle ships them.';
     }
-    return ['metatag_defaults' => 'Known product defect ICMS-937: the event bundle ships no node__icms_event metatag defaults, so events have no Schema.org structured data. Nothing to do in the project; the test runs again once the bundle ships them.'];
+    return $opt_outs;
   }
 
   /**
@@ -391,18 +402,29 @@ GQL, ['filter' => ['conditions' => [['field' => 'nid', 'value' => [(string) $eve
    * The registrations screen is only open to those who may see registrations.
    *
    * The route checks the permission and that the node is an event. Checked
-   * through the access manager: the routes only redirect to Webform's results.
+   * through the access manager, so neither a project's own controller nor a
+   * login redirect for denied requests (r4032login) changes the outcome. The
+   * visitor without the permission is anonymous: which roles hold it is the
+   * project's decision.
    */
   public function testRegistrationsRouteIsGuardedByPermission(): void {
+    $routes = ['icms_bundle_event_logic.registrations', 'icms_bundle_event_logic.registrations_export'];
+    $missing = array_diff($routes, array_keys(\Drupal::service('router.route_provider')->getRoutesByNames($routes)));
+    if ($missing) {
+      $this->markTestSkipped('The project removed or renamed the registrations routes (' . implode(', ', $missing) . '). If it guards its own registrations screen, cover that in a project test.');
+    }
+    if (Role::load(RoleInterface::ANONYMOUS_ID)?->hasPermission('view event registrations')) {
+      $this->markTestSkipped("Anonymous visitors hold 'view event registrations' on this site, so no visitor is denied the registrations. Revoke the permission from the anonymous role if that is not intended.");
+    }
     [$event] = $this->createEvent(1);
     $page = $this->createIcmsNode();
     $accessManager = \Drupal::service('access_manager');
 
     $allowed = $this->createUser(['view event registrations']);
-    $denied = $this->createUser([]);
-    foreach (['icms_bundle_event_logic.registrations', 'icms_bundle_event_logic.registrations_export'] as $route) {
-      $this->assertTrue($accessManager->checkNamedRoute($route, ['node' => $event->id()], $allowed), "A user with the permission may open '$route'.");
-      $this->assertFalse($accessManager->checkNamedRoute($route, ['node' => $event->id()], $denied), "A user without the permission may not open '$route'.");
+    $denied = new AnonymousUserSession();
+    foreach ($routes as $route) {
+      $this->assertTrue($accessManager->checkNamedRoute($route, ['node' => $event->id()], $allowed), "A user with the permission may open '$route'. If the project guards the route differently on purpose, skip " . static::class . "::testRegistrationsRouteIsGuardedByPermission in \$settings['icms_test_suite'].");
+      $this->assertFalse($accessManager->checkNamedRoute($route, ['node' => $event->id()], $denied), "A visitor without the permission may not open '$route'.");
       $this->assertFalse($accessManager->checkNamedRoute($route, ['node' => $page->id()], $allowed), "'$route' is not available for nodes that are not events.");
     }
   }
