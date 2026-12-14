@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Iqual\IcmsTestSuite\Tests\ExistingSite;
 
+use Drupal\Core\File\FileExists;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\media\Entity\Media;
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeInterface;
 use Iqual\IcmsTestSuite\ExistingSite\IcmsExistingSiteBase;
@@ -132,6 +135,128 @@ GQL, ['path' => $path], $langcode)['route'] ?? NULL;
         $this->assertSame($alternate === $langcode, $links[$alternate]['active'], "Only the '$langcode' link is active on the '$langcode' page.");
       }
     }
+  }
+
+  /**
+   * A page emits exactly one `og:image`, with an absolute URL.
+   *
+   * ICMS ships `og_image` defaults that fall back to the default image
+   * (`/og-image.png`) when a page has no image of its own. Two tags — what a
+   * comma-separated token list produces — make social platforms pick either
+   * one, and a relative URL is not fetched by them at all. Which image it is
+   * stays the project's decision, so only the count and the URL form are
+   * asserted. A site without any `og:image` deviates from the shipped defaults.
+   */
+  public function testPageEmitsExactlyOneAbsoluteOgImage(): void {
+    if (!\Drupal::moduleHandler()->moduleExists('metatag_open_graph')) {
+      $this->markTestSkipped('The metatag_open_graph module is not installed on this site.');
+    }
+    if (!$this->hasLanguagePathPrefixes()) {
+      $this->skipDeviation('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
+    }
+    $images = $this->getOgImages($this->createIcmsNode());
+    if (!$images) {
+      $this->skipDeviation('The page emits no og:image meta tag: the metatag defaults set no og_image (ICMS ships one with the default image as fallback).');
+    }
+    $this->assertCount(1, $images, 'The page emits exactly one og:image meta tag: ' . implode(', ', $images));
+    $this->assertMatchesRegularExpression('#^https?://[^/\s]+/\S*$#', $images[0], 'The og:image meta tag holds an absolute URL.');
+  }
+
+  /**
+   * A page with an image emits that image as its only `og:image`.
+   *
+   * The shipped token is `[node:field_icms_image:…|"/og-image.png"]`: the
+   * image of the page, else the default image. A token that always picks the
+   * default image, or a list that adds it, goes unnoticed on a page without
+   * an image. Only asserted where the defaults still read the page image
+   * (`field_icms_image`); another source is the project's decision. The image
+   * style is not asserted either, only that the URL is of the page's file.
+   */
+  public function testPageWithImageEmitsThatImageAsOgImage(): void {
+    if (!\Drupal::moduleHandler()->moduleExists('metatag_open_graph')) {
+      $this->markTestSkipped('The metatag_open_graph module is not installed on this site.');
+    }
+    if (!$this->hasLanguagePathPrefixes()) {
+      $this->skipDeviation('The site does not negotiate languages by URL path prefix (language.negotiation:url.source), so there is no /{prefix}/graphql endpoint per language to request.');
+    }
+    $token = $this->getPageMetatagDefaults(Node::create(['type' => 'icms_page']))['og_image'] ?? NULL;
+    if (!is_string($token) || !str_contains($token, '[node:field_icms_image:')) {
+      $this->skipDeviation('The og_image metatag default of pages (icms_page) does not read the page image (field_icms_image): ' . var_export($token, TRUE));
+    }
+    $field = FieldConfig::loadByName('node', 'icms_page', 'field_icms_image');
+    if (!$field || !in_array('image', $field->getSetting('handler_settings')['target_bundles'] ?? [], TRUE)) {
+      $this->skipDeviation("Pages (icms_page) have no field_icms_image that references 'image' media.");
+    }
+    if (!function_exists('imagepng')) {
+      $this->markTestSkipped('The GD extension is not available to generate a test image.');
+    }
+
+    // A real image in the Open Graph size, so that it passes the validation of
+    // the image field whatever minimum resolution a project sets.
+    $image = imagecreatetruecolor(1200, 630);
+    ob_start();
+    imagepng($image);
+    $file = \Drupal::service('file.repository')->writeData((string) ob_get_clean(), 'public://icms-test-og-image.png', FileExists::Rename);
+    $media = Media::create([
+      'bundle' => 'image',
+      'name' => 'ICMS test og:image',
+      'status' => TRUE,
+    ]);
+    $media->set($media->getSource()->getConfiguration()['source_field'], ['target_id' => $file->id(), 'alt' => 'ICMS test']);
+    $this->fillRequiredFields($media);
+    try {
+      $this->skipUnlessValid($media);
+    }
+    catch (\Throwable $e) {
+      $file->delete();
+      throw $e;
+    }
+    $media->save();
+    // The media before its file: image media count their file twice (source
+    // field and thumbnail), so deleting the file first leaves a usage row.
+    $this->markEntityForCleanup($media);
+    $this->markEntityForCleanup($file);
+
+    $images = $this->getOgImages($this->createIcmsNode(['field_icms_image' => ['target_id' => $media->id()]]));
+
+    $this->assertCount(1, $images, 'A page with an image emits exactly one og:image meta tag: ' . implode(', ', $images));
+    $this->assertMatchesRegularExpression('#^https?://[^/\s]+/\S*$#', $images[0], 'The og:image meta tag holds an absolute URL.');
+    $this->assertStringContainsString($file->getFilename(), rawurldecode($images[0]), 'The og:image meta tag points at the image of the page, not at the default image.');
+  }
+
+  /**
+   * Returns the `og:image` values a page emits, in its own language.
+   *
+   * @return string[]
+   *   The content of every og:image meta tag of the page's route.
+   */
+  protected function getOgImages(NodeInterface $node): array {
+    $langcode = $node->language()->getId();
+    $path = $this->getIcmsNodePath($node, $langcode);
+    $route = $this->graphqlQuery(<<<'GQL'
+query route($path: String!) {
+  route(path: $path) {
+    __typename
+    ... on EntityUrl {
+      metatags {
+        id
+        tag
+        attributes { key value }
+      }
+    }
+  }
+}
+GQL, ['path' => $path], $langcode)['route'] ?? NULL;
+    $this->assertSame('EntityCanonicalUrl', $route['__typename'] ?? NULL, "The path '$path' resolves to the page.");
+
+    $images = [];
+    foreach ($route['metatags'] ?? [] as $tag) {
+      $attributes = array_column($tag['attributes'], 'value', 'key');
+      if (($attributes['property'] ?? NULL) === 'og:image') {
+        $images[] = (string) ($attributes['content'] ?? '');
+      }
+    }
+    return $images;
   }
 
   /**
