@@ -13,7 +13,6 @@ fragment paragraphsLibraryItemCanonical on ParagraphsLibraryItem {
     entityUuid
     entityType
     entityBundle
-    canEdit
     editLabel
     language
   }

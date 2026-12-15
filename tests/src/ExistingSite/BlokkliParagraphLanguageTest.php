@@ -169,8 +169,7 @@ class BlokkliParagraphLanguageTest extends IcmsExistingSiteBase {
         'afterUuid' => NULL,
         'values' => $paragraph->toArray(),
       ]);
-      $state->addMutation($mutation);
-      $manager->saveState($state);
+      $state = $manager->updateState($state, fn ($state) => $state->addMutation($mutation));
 
       $fields = $state->getMutatedState()->getFields();
       $paragraphs = $fields ? reset($fields)->getParagraphs() : [];

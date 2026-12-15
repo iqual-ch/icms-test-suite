@@ -11,12 +11,12 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * Tests that the shipped `contact` webform is exposed to the frontend.
  *
- * The frontend renders forms from `webformById(id:)`: every element's
- * metadata (key, type, title, required) drives the Vue form. A webform that
- * stops being exposed through graphql_webform (access, schema extension, a
- * renamed element property) leaves the contact page with an empty form. Only
- * the webform ICMS ships is asserted, and the test skips itself where a
- * project deleted or closed it.
+ * The frontend renders forms from `webformById(id:) { form { elements } }`:
+ * every element's metadata (key, type, title, required) drives the Vue form.
+ * A webform that stops being exposed through graphql_webform (access, schema
+ * extension, a renamed element property) leaves the contact page with an
+ * empty form. Only the webform ICMS ships is asserted, and the test skips
+ * itself where a project deleted or closed it.
  *
  * Projects rework the contact form, so the elements are not compared to a
  * fixed list and not every element has to be found: one a project nests
@@ -61,8 +61,10 @@ query webformById(\$id: String!) {
   webformById(id: \$id) {
     label
     id
-    elements {
-      {$this->elementsSelection(4)}
+    form {
+      elements {
+        {$this->elementsSelection(4)}
+      }
     }
   }
 }
@@ -73,7 +75,7 @@ GQL, ['id' => 'contact']);
     $this->assertNotNull($data, 'The contact webform is returned to visitors.');
     $this->assertSame('contact', $data['id']);
     $this->assertNotEmpty($data['label'], 'The webform has a label.');
-    $this->assertNotEmpty($data['elements'], 'The webform exposes its elements.');
+    $this->assertNotEmpty($data['form']['elements'] ?? NULL, 'The webform exposes its elements.');
 
     // The input elements reach the frontend with their metadata, wherever a
     // project nests them (fieldset, flexbox, wizard page): the children of a
@@ -83,7 +85,7 @@ GQL, ['id' => 'contact']);
       return;
     }
     $exposed = [];
-    $this->collectExposedElements($data['elements'], $exposed);
+    $this->collectExposedElements($data['form']['elements'], $exposed);
     $found = array_intersect_key($inputs, $exposed);
     $this->assertNotEmpty($found, 'At least one input element of the contact webform (' . implode(', ', array_keys($inputs)) . ') is exposed; exposed: ' . (implode(', ', array_keys($exposed)) ?: 'none') . '.');
 
