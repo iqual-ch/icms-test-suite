@@ -36,7 +36,7 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
     $this->assertNotNull(ParagraphsType::load('icms_layout_listing'), 'The icms_layout_listing paragraph type exists.');
 
     $definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions('paragraph', 'icms_layout_listing');
-    foreach (['field_icms_content_types', 'field_icms_listing_type', 'field_icms_sorting', 'field_icms_topics', 'field_icms_title'] as $field_name) {
+    foreach (['field_icms_content_types', 'field_icms_listing_type', 'field_icms_sorting', 'field_icms_teaser_limit', 'field_icms_topics', 'field_icms_title'] as $field_name) {
       $this->assertArrayHasKey($field_name, $definitions, "The listing paragraph has $field_name.");
     }
     $this->assertSame(-1, $definitions['field_icms_content_types']->getFieldStorageDefinition()->getCardinality(), 'Several content types can be listed at once.');
@@ -59,7 +59,7 @@ class ListingParagraphTest extends IcmsGraphQlExistingSiteBase {
   public function testGraphqlSchemaExposesTheListing(): void {
     $configuration = $this->getGraphqlServer()->get('schema_configuration')['core_composable'] ?? [];
     $this->assertNotEmpty($configuration['bundles']['paragraph']['icms_layout_listing']['enabled'] ?? FALSE, 'The icms_layout_listing bundle is enabled in the GraphQL schema.');
-    foreach (['field_icms_content_types', 'field_icms_listing_type', 'field_icms_sorting', 'field_icms_topics'] as $field_name) {
+    foreach (['field_icms_content_types', 'field_icms_listing_type', 'field_icms_sorting', 'field_icms_teaser_limit', 'field_icms_topics'] as $field_name) {
       $this->assertSame($field_name, $configuration['fields']['paragraph'][$field_name] ?? NULL, "$field_name is exposed on paragraphs in the GraphQL schema.");
     }
   }
