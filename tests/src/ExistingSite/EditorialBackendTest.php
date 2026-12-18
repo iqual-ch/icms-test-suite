@@ -6,6 +6,8 @@ namespace Iqual\IcmsTestSuite\Tests\ExistingSite;
 
 use Drupal\Core\Url;
 use Drupal\node\NodeInterface;
+use Drupal\user\Entity\Role;
+use Drupal\user\Entity\User;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
 use Iqual\IcmsTestSuite\ExistingSite\IcmsExistingSiteBase;
@@ -98,6 +100,31 @@ class EditorialBackendTest extends IcmsExistingSiteBase {
     $this->drupalGet('/admin/people');
     $this->assertSame(200, $this->getSession()->getStatusCode(), 'After unmasquerading, the admin is back.');
     $this->assertNull($this->getSession()->getPage()->find('css', 'a[href*="/unmasquerade"]'), 'Without masquerading, there is no "Unmasquerade" link.');
+  }
+
+  /**
+   * Whoever manages users cannot change the accounts of site administrators.
+   *
+   * ICMS protects user 1 and the accounts with an admin role from every other
+   * account, whatever the project's roles may do (ICMS-835).
+   */
+  public function testUserManagersCannotChangeSiteAdministrators(): void {
+    $admin_roles = array_filter(Role::loadMultiple(), static fn (RoleInterface $role) => $role->isAdmin());
+    $manager = $this->createUser(['administer users']);
+    assert($manager instanceof UserInterface);
+
+    $accounts = [User::load(1)];
+    foreach (array_keys($admin_roles) as $role_id) {
+      $admin = $this->createUser();
+      assert($admin instanceof UserInterface);
+      $admin->addRole($role_id)->save();
+      $accounts[] = $admin;
+    }
+    foreach (array_filter($accounts) as $account) {
+      $this->assertFalse($account->access('update', $manager), "A user manager must not edit the site administrator {$account->id()}.");
+      $this->assertFalse($account->access('delete', $manager), "A user manager must not cancel the site administrator {$account->id()}.");
+      $this->assertFalse($account->get('pass')->access('edit', $manager), "A user manager must not set the password of the site administrator {$account->id()}.");
+    }
   }
 
   /**
